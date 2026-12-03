@@ -9,24 +9,42 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License" /></a>
 </p>
 
-Inlay is a loopback HTTP middleware for observing supported coding-agent
-provider exchanges. It forwards request and response payloads without rewriting
-them and derives bounded transport and structural measurements.
+**See exactly what your coding agent sends and receives.** Inlay is a local, zero-dependency HTTP middleware that sits between a coding agent such as Codex and its model provider. It forwards every request and response byte-for-byte, and records timing, sizes, structure and token usage for each exchange.
 
 ```text
-coding harness → Inlay → configured upstream
+coding agent (Codex, Pi) → Inlay on 127.0.0.1 → model provider
+                                 │
+                                 └── GET /metrics: per-exchange timing, bytes, usage, lifecycle
 ```
 
-## Release status
+## Why
 
-The latest accepted release is [v0.1.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.1.0).
-The lifecycle instrumentation and SSE consistency correction on main are an
-**unreleased v0.1.1 patch
-candidate**. The previous v0.2.0 designation was withdrawn; its tag and artifacts
-remain available only as historical records.
+Coding agents re-send large, growing contexts on every turn, and you cannot improve what you cannot measure. Inlay gives a trustworthy measurement layer first: it never rewrites traffic, never stores raw bodies, and reports a measurement as unavailable rather than guessing.
 
-No optimization mechanism is released. Token, cost and latency reductions,
-generalized reliability and measured developer benefit have not been established.
+## Highlights
+
+- **Transparent proxy.** Request and response bytes, including SSE streams, pass through unchanged.
+- **Structural measurement.** Request aggregates, time to first byte, response bytes, terminal events and provider-reported token usage per exchange.
+- **Lifecycle accounting.** Counters for admitted, active, forwarding and finalized handlers, so a stuck request is visible even when nothing was recorded.
+- **Private by design.** Binds to loopback, keeps at most 100 records in memory, never persists request or response bodies.
+- **Small and tested.** About 1,400 lines of TypeScript, no runtime dependencies, 54 tests, CI on Node 22, tagged releases.
+
+## What /metrics looks like
+
+Captured from a fresh server with no traffic yet:
+
+```json
+{
+  "totalRequests": 0,
+  "totalRequestBytes": 0,
+  "recent": [],
+  "retention": "in-memory only; raw request and response bodies are never stored",
+  "exchangeLifecycle": {
+    "admitted": 0, "active": 0, "forwarding": 0, "finalized": 0,
+    "availability": "AVAILABLE", "incomplete": false, "unavailableReason": null
+  }
+}
+```
 
 ## Supported interfaces
 
@@ -102,22 +120,11 @@ lifecycle records. Metrics remain local and must not be exposed publicly.
 Explicit Pi research adapters may write bounded local metadata spools; they are
 not loaded automatically.
 
-## Evidence limits
+## Limitations
 
-Structural growth and exact canonical recurrence were observed in a narrow
-Codex trajectory. Semantic redundancy, removability and transformation safety
-were not established. ObservationPack, Evidence-Preserving Reducer and Online
-Context Compaction were not evidence-eligible for that trajectory. Action
-Fusion v1 failed its capability gate. The cross-boundary timeline measurement
-gate did not pass. These findings apply to the studied configurations.
+Inlay measures; it does not yet optimize. Research on the recorded Codex trajectories found structural growth and exact repeated items, but did not show that any of it can be safely removed, so no compaction or reduction feature ships. Compatibility is validated for the recorded Codex HTTP Responses profile and one Pi 0.86.0 adapter, not for every harness. Model discovery and WebSocket transport are unsupported.
 
-Unexpected observation-exception finalization remains unavailable. No
-task-success, provider-receipt, logical-retry or complete-delivery inference is
-supported by lifecycle counts.
-
-Detailed protocols and research working records are maintained separately.
-This repository contains runtime code, public contracts, tests and selected
-evidence summaries.
+The latest release is [v0.1.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.1.0); the lifecycle counters on `main` are the next patch. See [measurement definitions](docs/measurements.md) and the [changelog](CHANGELOG.md) for exact scope.
 
 ## Development and releases
 
