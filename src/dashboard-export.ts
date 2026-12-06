@@ -51,7 +51,8 @@ export const DASHBOARD_EXPORT_JS = String.raw`(() => {
         state: choice(selection['history-state'], ['', 'running', 'closed', 'unknown']),
         startedFromUtc: /^\d{4}-\d{2}-\d{2}$/.test(selection['history-from'] || '') ? selection['history-from'] : null,
         startedToUtc: /^\d{4}-\d{2}-\d{2}$/.test(selection['history-to'] || '') ? selection['history-to'] : null,
-        order: choice(selection['history-order'], ['newest', 'oldest'])
+        order: choice(selection['history-order'], ['newest', 'oldest']),
+        project: typeof selection['history-project'] === 'string' && selection['history-project'].length <= 200 ? selection['history-project'] : null
       },
       summaries: [summary(view.current, 'current'), ...sessions.filter(s => s.sessionId !== view.current.sessionId).map(s => summary(s, 'saved'))]
     };
@@ -71,7 +72,7 @@ export const DASHBOARD_EXPORT_JS = String.raw`(() => {
     for (const [name, get] of [
       ['schema_version', () => data.schemaVersion], ['scope', () => data.scope], ['observation_mode', () => data.modes.observation], ['recurrence_mode', () => data.modes.recurrence],
       ['history_status', () => data.history.status], ['history_reason', () => data.history.reason], ['history_retention', () => data.history.retentionSessions],
-      ['selected_state', () => data.selection.state], ['selected_started_from_utc', () => data.selection.startedFromUtc], ['selected_started_to_utc', () => data.selection.startedToUtc], ['selected_order', () => data.selection.order]
+      ['selected_state', () => data.selection.state], ['selected_started_from_utc', () => data.selection.startedFromUtc], ['selected_started_to_utc', () => data.selection.startedToUtc], ['selected_order', () => data.selection.order], ['selected_project', () => data.selection.project]
     ]) fields.push([name, get]);
     for (const key of ['available', 'unavailable']) fields.push(['structure_' + key, s => s.totals.structure[key]]);
     for (const key of ['canonicalBytes', 'inputItems']) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, get, type Server } from "node:http";
 import { once } from "node:events";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -51,7 +51,7 @@ function metric(index = 0): RequestMetric {
 }
 
 test("dashboard aliases and assets work locally without changing health or metrics APIs", async (t) => {
-  const base = await listen(createInlayServer(loadConfig({})), t);
+  const base = await listen(createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) })), t);
   const before = await json(base, "/metrics");
   assert.equal(before.status, 200);
   for (const path of ["/", "/dashboard", "/dashboard/"]) {
@@ -80,20 +80,21 @@ test("dashboard aliases and assets work locally without changing health or metri
 });
 
 test("empty and disabled observation states remain explicit rather than assumed zero usage", async (t) => {
-  const base = await listen(createInlayServer(loadConfig({})), t);
+  const base = await listen(createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) })), t);
   const { data } = await json(base, "/dashboard/data");
   assert.equal(data.current.totals.outcomes, 0);
   assert.equal(data.current.totals.usage.inputTokens.sum, null);
   assert.equal(data.current.totals.usage.inputTokens.available, 0);
   assert.equal(data.current.recurrence, null);
   assert.equal(data.modes.observation, "off");
-  assert.equal(data.history.status, "off");
+  assert.equal(data.history.status, "ready");
+  assert.equal(data.history.retentionSessions, null);
   assert.deepEqual(data.recent, []);
 });
 
 test("new recordings refresh full-session aggregates beyond the bounded recent window", async (t) => {
   const store = new MetricsStore();
-  const base = await listen(createInlayServer(loadConfig({}), store), t);
+  const base = await listen(createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) }), store), t);
   assert.equal((await json(base, "/dashboard/data")).data.current.totals.outcomes, 0);
   for (let index = 0; index < 125; index += 1) store.record(metric(index));
   const { data } = await json(base, "/dashboard/data");
@@ -106,7 +107,7 @@ test("new recordings refresh full-session aggregates beyond the bounded recent w
 });
 
 test("dashboard rejects foreign browser origins and rebinding hosts; existing metrics stay unchanged", async (t) => {
-  const base = await listen(createInlayServer(loadConfig({})), t);
+  const base = await listen(createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) })), t);
   for (const headers of [{ origin: "https://foreign.invalid" }, { host: "foreign.invalid" }, { "sec-fetch-site": "cross-site" }]) {
     // Native HTTP preserves the hostile Host header; fetch replaces it with the URL host.
     const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -122,7 +123,7 @@ test("dashboard rejects foreign browser origins and rebinding hosts; existing me
   assert.equal((await fetch(base + "/metrics", { headers: { origin: "https://foreign.invalid" } })).status, 200);
 });
 
-test("proxy bytes and APIs stay intact while only aggregate session evidence persists and reloads", async (t) => {
+test("proxy bytes and APIs stay intact while approved summaries and activity persist across restart", async (t) => {
   const directory = await fixture(t);
   const sentinel = "SYNTHETIC_PRIVATE_SENTINEL_42";
   const body = JSON.stringify({ input: [{ type: "message", content: sentinel }], metadata: { privatePath: sentinel } });
@@ -156,26 +157,32 @@ test("proxy bytes and APIs stay intact while only aggregate session evidence per
   assert.equal(JSON.stringify(dashboard).includes(metrics.recent[0].requestId), false);
   assert.equal(dashboard.current.sessionId === metrics.recent[0].requestId, false);
   await close(server);
-  const path = join(directory, "inlay-history.json");
-  // Server close starts an asynchronous final checkpoint. Wait for its lock release
-  // before inspecting bytes, rather than opening the destination during atomic rename.
-  await waitFor(async () => {
-    try { await access(join(directory, "inlay-history.lock")); return undefined; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return true; throw error; }
-  });
-  const persisted = JSON.parse(await readFile(path, "utf8")) as { sessions: SessionSummary[] };
-  assert.equal(persisted.sessions[0].state, "closed");
-  assert.equal(persisted.sessions[0].totals.usage.inputTokens.sum, 3);
-  assert.equal(persisted.sessions[0].endedAt === null, false);
-  const encoded = JSON.stringify(persisted);
-  for (const prohibited of [sentinel, metrics.recent[0].requestId, directory, "requestId", "recent", "authorization", "timeline", "durationMs", "route"]) {
-    assert.equal(encoded.includes(prohibited), false, prohibited);
+  const files = await readdir(join(directory, "sessions"));
+  assert.equal(files.filter(name => name.endsWith(".json")).length, 1);
+  const saved = JSON.parse(await readFile(join(directory, "sessions", files.find(name => name.endsWith(".json"))!), "utf8")) as SessionSummary;
+  assert.equal(saved.state, "closed");
+  assert.equal(saved.totals.usage.inputTokens.sum, 3);
+  assert.notEqual(saved.endedAt, null);
+  const outcomeText = await readFile(join(directory, "outcomes", saved.sessionId + ".jsonl"), "utf8");
+  const journal = JSON.parse(outcomeText.trim());
+  const outcome = journal.row;
+  assert.equal(journal.summary.totals.outcomes, 1);
+  assert.equal(outcome.inputTokens, 3);
+  assert.equal(outcome.route, "/v1/responses");
+  for (const encoded of [JSON.stringify(saved), outcomeText]) {
+    for (const prohibited of [sentinel, metrics.recent[0].requestId, directory, "requestId", "authorization", "timeline"]) {
+      assert.equal(encoded.includes(prohibited), false, prohibited);
+    }
   }
   const next = createInlayServer(config);
   const nextBase = await listen(next, t);
   const reloaded = (await json(nextBase, "/dashboard/data")).data;
   assert.equal(reloaded.current.totals.outcomes, 0);
-  assert.ok(reloaded.history.sessions.some((session: SessionSummary) => session.sessionId === persisted.sessions[0].sessionId && session.state === "closed"));
+  assert.ok(reloaded.history.sessions.some((session: SessionSummary) => session.sessionId === saved.sessionId && session.state === "closed"));
+  assert.equal(reloaded.recent.length, 1);
+  assert.equal(reloaded.recent[0].inputTokens, 3);
+  const archivedRows = (await json(nextBase, "/dashboard/outcomes?session=" + saved.sessionId)).data;
+  assert.equal(archivedRows.rows.length, 1);
   await close(next);
   await waitFor(async () => {
     try { await access(join(directory, "inlay-history.lock")); return undefined; }
@@ -185,7 +192,7 @@ test("proxy bytes and APIs stay intact while only aggregate session evidence per
 
 test("unavailable history does not affect proxy handling or invent a saved session", async (t) => {
   const directory = await fixture(t);
-  const server = createInlayServer({ ...loadConfig({}), historyDirectory: join(directory, "bad") });
+  const server = createInlayServer({ ...loadConfig({ INLAY_HISTORY_DIR: await fixture(t) }), historyDirectory: join(directory, "bad") });
   // Force a filesystem setup error without changing the proxy configuration.
   const { writeFile } = await import("node:fs/promises");
   await writeFile(join(directory, "bad"), "synthetic blocker");
@@ -201,7 +208,7 @@ test("unavailable history does not affect proxy handling or invent a saved sessi
 test("record subscribers fail open and detach when a server closes", async (t) => {
   const store = new MetricsStore();
   store.subscribeRecords(() => { throw new Error("synthetic subscriber failure"); });
-  const server = createInlayServer(loadConfig({}), store);
+  const server = createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) }), store);
   const base = await listen(server, t);
   store.record(metric());
   assert.equal((await json(base, "/metrics")).data.totalRequests, 1);
@@ -213,7 +220,7 @@ test("record subscribers fail open and detach when a server closes", async (t) =
 
 test("an unexpected aggregate failure becomes unavailable while recorded metrics and forwarding remain usable", async (t) => {
   const store = new MetricsStore();
-  const base = await listen(createInlayServer(loadConfig({}), store), t);
+  const base = await listen(createInlayServer(loadConfig({ INLAY_HISTORY_DIR: await fixture(t) }), store), t);
   const large = { ...metric(), requestStructure: { canonicalStructuralBytesTotal: 0, topLevelFieldCount: 0, topLevelFields: [], inputItemTypeCounts: { message: Number.MAX_SAFE_INTEGER } } };
   store.record(large);
   store.record(large);

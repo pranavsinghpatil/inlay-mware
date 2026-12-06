@@ -83,7 +83,7 @@ function isRecurrence(value: unknown): value is RecurrenceSummary | null {
     && (incomplete === null || typeof incomplete === "boolean");
 }
 
-function isSessionSummary(value: unknown): value is SessionSummary {
+export function isSessionSummary(value: unknown): value is SessionSummary {
   if (!isRecord(value) || !hasOnlyKeys(value, [
     "sessionId", "startedAt", "updatedAt", "endedAt", "state", "totals", "lifecycle", "recurrence",
   ])) return false;

@@ -35,7 +35,7 @@ Existing health, metrics and provider routes retain their behavior.
 - Recorded request/observed response bytes, transport flags and their availability.
 - Canonical structural bytes, input counts/composition, fixed unavailable reasons,
   and exact recurrence counts/bytes and limit flags where enabled.
-- The latest 20 approved outcome summaries from the existing 100-row memory window,
+- The latest 20 saved approved outcome summaries across server sessions,
   without request identifiers, per-request timestamps or arbitrary strings.
 
 Session rollups consume existing `MetricsStore.record` outcomes before window
@@ -68,57 +68,64 @@ not verified final accounting, bills or task totals. The UI does not rank runs o
 recommend optimizations. Structural bytes are not tokens, and recurrence is not
 semantic redundancy or removability. Incomplete=false is not exhaustive coverage.
 
-## Opt-in local aggregate history
+## Permanent local dashboard history
 
-Persistence is off by default. Select a dedicated local directory to enable it:
+The standard server saves dashboard measurements to `~/.inlay/history` by default.
+Choose a stable private directory to keep the archive across upgrades:
 
 ```powershell
 $env:INLAY_HISTORY_DIR = '.inlay/history'
-$env:INLAY_HISTORY_MAX_SESSIONS = '20'
+# Optional explicit label applied only to new server sessions:
+$env:INLAY_PROJECT = 'Inlay'
 pnpm start
 ```
 
-`INLAY_HISTORY_MAX_SESSIONS` defaults to 20 and accepts integers 1 through 100.
-The directory is resolved by the operating system from the launching process;
-it is never included in dashboard data or stored summaries. `.inlay/` is ignored
-by this repository. Use a private directory; metadata still reveals activity.
+No archive session or outcome is automatically evicted. The legacy
+`INLAY_HISTORY_MAX_SESSIONS` setting is still accepted for compatibility but does
+not trim the permanent archive. Relative directories resolve from the launching
+process; use an absolute path when launching from different folders. `.inlay/`
+is ignored by this repository. The local path never appears in dashboard data.
 
-Only `inlay-history.json` is durable history. It contains a version and bounded
-session summaries: an opaque local aggregate-session UUID, server start/update/
-known-end timestamps, running/closed/end_unknown state, approved numeric rollups,
-coverage, fixed availability reasons, lifecycle snapshot and recurrence summary.
-The UUID belongs only to that aggregate record; it is never added to requests,
-headers, existing outcome records or provider traffic. Dates are stored in UTC
-and displayed in the browser's local time.
+The archive separates `sessions/` summary files from `outcomes/` append-only
+content-free journals. Sessions contain their local UUID, UTC start/update/known-end
+timestamps, state, approved aggregates, lifecycle and recurrence summaries, and
+an optional explicit project label. The label describes this server instance;
+it does not attribute outcomes to a client, coding agent, task or conversation.
+Older sessions remain Unassigned. Current counters start fresh on each server
+restart; previous counters remain available in Saved sessions.
 
-Recent outcome rows, request IDs, per-request timestamps/durations, routes,
-recurrence fingerprints/group details, timeline events, upstream/configuration
-URLs, local paths, prompts, source, tool output, commands, arbitrary headers,
-credentials, bodies, SSE and raw logs are not persisted. No browser storage,
-remote storage, cloud telemetry or raw event explorer is added.
+Outcome rows preserve only the dashboard's closed allowlist: fixed route,
+nonnegative numeric duration/byte/token/structure/recurrence measurements,
+boolean transport flags, fixed unavailable reasons, and null missing values.
+Their journal also records the corresponding approved session checkpoint for
+crash recovery. Request IDs, per-request timestamps, recurrence fingerprints,
+raw prompts/source/tool output, requests/responses, headers, credentials, SSE,
+raw logs and timeline events are excluded. Browser storage keeps only default
+project/date filters; measurements stay in the local server archive.
 
-The service checkpoints every five seconds without requiring an open browser,
-and flushes on normal server close. SIGINT/SIGTERM request a normal close. The
-current session counts toward retention. Lowering retention keeps the newest
-summaries. Each file/read/write is capped at 2 MiB; one serialized write and one
-coalesced latest update bound pending work. Writes replace a private temporary
-file atomically. POSIX files use mode 0600; Windows inherits directory access
-controls. History is local plaintext, not an encrypted backup or crash-proof log.
+Each completed measurement journal entry is flushed to disk before updating the
+summary with an atomic file replacement. Lifecycle summaries also checkpoint every
+five seconds and on normal close. Abrupt termination can leave an incomplete
+final journal line, or lifecycle activity since its last checkpoint; these are
+not presented as verified complete observations. Restart recovers the latest
+valid journal checkpoint. A previously running session becomes `end_unknown`
+without an invented end timestamp. A process-owned archive lock blocks concurrent
+writers; a verifiably dead process lock is recovered automatically.
 
-Abrupt termination can lose changes after the last successful checkpoint. A prior
-running record becomes `end_unknown` on reload, with no invented end timestamp;
-it does not mean task failure. An exclusive empty `inlay-history.lock` prevents
-concurrent writers. A stale lock requires the operator to stop all instances
-using that directory, remove only that lock, then restart. Never remove a live
-writer's lock. `inlay-history.tmp` is reserved for the writer and may remain after
-interruption; it is not another history archive.
+Approved legacy `inlay-history.json` aggregate summaries are imported without
+changing the original file. Explicit content-free recovery snapshots may preserve
+previously visible rows. Rows discarded before persistence was enabled cannot be
+reconstructed; saved-row coverage is shown separately from the full-session
+aggregate outcome count. Identical measurements remain distinct outcomes.
 
-Invalid, oversized or unrecognized history is rejected without displaying or
-rewriting it. Locked/storage-failure states expose fixed reasons only, without
-filesystem paths or raw exception text. A storage failure does not stop proxy
-forwarding; historical summaries are explicitly unavailable. Unexpected rollup
-failure makes the dashboard data unavailable rather than publishing incomplete
-totals as valid; existing metrics and proxy paths continue independently.
+Reads and pages use bounded memory while disk history grows with use. Keep the
+private directory backed up and monitor available disk space. POSIX files use mode
+0600; Windows inherits directory access controls. Storage is local plaintext.
+Malformed files are rejected, and fixed locked/invalid-history/I/O reasons are
+shown without paths or exception text. Storage failure leaves forwarding active
+and makes history explicitly unavailable; it does not claim unsaved measurements
+are durable. The direct library API can leave persistence off by omitting
+`historyDirectory`; the normal `loadConfig` server path supplies the permanent default.
 
 ## Data endpoint and limits
 
@@ -129,8 +136,17 @@ and `missing`; transport flags have `yes`, `no` and `unavailable`. A null sum wi
 available observations can also indicate an unrepresentable aggregate, not zero.
 History reports `off`, `ready` or `unavailable` with a fixed reason. Stored running
 summaries are last checkpoints and can lag the live view; historical rows are
-shown newest first by default, across the bounded retained window (at most 100),
-with the matching count and configured retention limit.
+shown newest first by default in pages of at most 100; `retentionSessions: null`
+means no automatic eviction. `nextCursor` navigates all saved sessions.
+
+`GET /dashboard/history` accepts `cursor`, `order` (`newest` or `oldest`),
+`state`, UTC `from`/`to` dates, and `project`. Filters apply across the full disk
+archive. The response includes sessions and `nextCursor`.
+`GET /dashboard/outcomes?session=<local-session-UUID>&offset=0` returns chronological
+pages of at most 50 approved rows, `nextOffset`, `savedRows`, `missingEarlierRows`,
+and `incompleteTail`. These local endpoints have the same loopback/browser access
+checks as the dashboard. The dashboard lets users choose default project and date
+filters and inspect a saved session's outcome pages.
 
 No task success, provider receipt, logical retry, whole-run capture, cross-session
 item identity, cost savings or measured developer benefit follows from this UI.
@@ -142,11 +158,15 @@ remains to be learned through use.
 ## Filters and aggregate exports
 
 Recent filters select route, reported input-usage availability and existing
-transport flags within the latest 20 outcome rows. Flags can overlap; completed
+transport flags within the visible outcome page: the latest 20 saved rows or
+a selected session page of at most 50 rows. Flags can overlap; completed
 means the existing completed flag is true, not task success. Missing input usage
 is distinct from a reported zero. Filtering does not recalculate session totals.
-Saved-session filters select state and inclusive start dates in UTC, with newest
-or oldest ordering, across all retained summaries. No-match and no-data states
+Saved-session filters select state, an explicit project label, and inclusive
+start dates in UTC, with newest or oldest ordering, across the full archive.
+Project and date defaults persist in this browser; Unassigned selects older or
+unlabeled sessions. First/next session pages and previous/next outcome pages
+keep the visible record window bounded. No-match and no-data states
 are distinct. Reversed date ranges are identified explicitly.
 
 Export JSON or CSV downloads unfiltered current aggregates and the selected
@@ -171,7 +191,7 @@ upstream. Keeping it running, including through a local Windows sign-in task,
 does not observe this chat, discover other applications, establish per-agent
 identity or cover WebSocket traffic. The unreleased `GET /v1/models` route
 forwards discovery without observation or retention; it does not populate
-exchange counts. See [Codex desktop setup](codex-desktop.md). Enable aggregate history
+exchange counts. See [Codex desktop setup](codex-desktop.md). Choose a stable archive directory
 before starting it, then verify admitted and recorded outcome counts during a
 normal client session before claiming real-data collection. A healthy dashboard
 alone does not verify client routing or provider receipt.

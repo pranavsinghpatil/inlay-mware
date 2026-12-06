@@ -10,21 +10,21 @@ export const DASHBOARD_HTML = `<!doctype html>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <p class="activity-state"><strong id="activity-title">Waiting for observations</strong><span id="activity-description">Connecting to the local dashboard. Measurement values have not loaded.</span><span id="session-state" class="session-state">Unavailable</span></p>
 <div id="lifecycle" class="lifecycle" aria-label="Exchange lifecycle"></div>
-<details class="definition"><summary>How to read these counts</summary><p>Admitted counts handler entries. Active counts handlers still open. Forwarding counts local calls to the upstream request function. Finalized counts normally closed handlers. They do not establish provider receipt or task success.</p><p>A session is this server instance's lifetime. Several clients using it contribute to combined totals; there is no per-agent attribution.</p></details>
+<details class="definition"><summary>How to read these counts</summary><p>Admitted counts handler entries. Active counts handlers still open. Forwarding counts local calls to the upstream request function. Finalized counts normally closed handlers. They do not establish provider receipt or task success.</p><p>The overview describes the current server session. Earlier sessions remain available in the saved archive, which also lists the outcome rows retained on disk.</p><p>Several clients using this server instance contribute to combined totals; there is no per-agent attribution.</p></details>
 </section>
 <section id="reported-usage" class="section"><div class="section-heading"><h2>Reported usage</h2><span class="section-note">Current session</span></div><p id="usage-note" class="support-copy">Usage appears when a recorded outcome includes provider-reported values.</p><div id="usage" class="usage"></div><div id="volume" class="volume"></div><details class="definition"><summary>What coverage means</summary><p>Available counts outcomes that include a value for that field; missing counts those that do not. Zero is a reported value. Unavailable is not zero. Each total sums encountered values across recorded outcomes, not verified final accounting, a bill or a task total.</p></details></section>
 <section class="observation-details" aria-label="Measurement detail">
 <details class="measurement"><summary><span><strong>Integrity &amp; structure</strong><span id="integrity-brief" class="disclosure-note">Observation coverage and response flags</span></span><span class="disclosure-action" aria-hidden="true">Details</span></summary><div class="disclosure-body"><p class="support-copy">Yes / no / unavailable describes each recorded flag. No known incompleteness does not prove exhaustive observation. Canonical bytes measure structure, not tokens.</p><div id="integrity" class="detail-metrics"></div></div></details>
 <details class="measurement"><summary><span><strong>Exact recurrence</strong><span id="recurrence-brief" class="disclosure-note">Previously seen canonical items</span></span><span class="disclosure-action" aria-hidden="true">Details</span></summary><div class="disclosure-body"><p class="support-copy">Matches are exact canonical items seen within this process. They do not establish redundant work, removable context or potential savings.</p><div id="recurrence" class="detail-metrics"></div></div></details>
 </section>
-<section id="recent-activity" class="section"><div class="section-heading"><h2>Recent activity</h2><span class="section-note">Latest 20 outcomes</span></div><div class="filters" aria-label="Filter recent outcomes"><label>Route<select id="recent-route"><option value="">All routes</option></select></label><label>Input usage<select id="recent-usage"><option value="">All availability</option><option value="available">Available</option><option value="missing">Missing</option></select></label><label>Transport<select id="recent-transport"><option value="">All flags</option><option value="completed">Completed · completed is true</option><option value="cancelled">Cancelled · cancelled is true</option><option value="incomplete">Incomplete · response or recurrence is incomplete</option><option value="unavailable">Unavailable · a relevant flag is unavailable</option></select></label></div><p id="recent-count" class="filter-count" aria-live="polite">Waiting for data</p><div class="table-wrap"><table class="recent-table"><caption class="visually-hidden">Recent recorded outcome measurements</caption><thead><tr><th scope="col">Route</th><th scope="col">Duration</th><th scope="col">Request bytes</th><th scope="col">Response bytes</th><th scope="col">Input tokens</th><th scope="col">Output tokens</th><th scope="col">Structure</th><th scope="col">Previously seen</th><th scope="col">Transport</th></tr></thead><tbody id="recent"><tr class="empty-row"><td colspan="9">Waiting for data</td></tr></tbody></table></div></section>
-<section id="saved-sessions" class="section"><div class="section-heading"><h2>Saved sessions</h2><span class="section-note">Local aggregates</span></div><div id="history-filters" class="filters" aria-label="Filter saved sessions" hidden><label>State<select id="history-state"><option value="">All states</option><option value="running">Running</option><option value="closed">Closed</option><option value="unknown">End state unknown</option></select></label><label>Started from (UTC)<input id="history-from" type="date"></label><label>Started to (UTC)<input id="history-to" type="date"></label><label>Order<select id="history-order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label></div><p class="support-copy">Exports include current totals and selected saved summaries; recent outcome rows remain in memory.</p><p id="history-count" class="filter-count" aria-live="polite"></p><div id="history" class="history">History status has not loaded.</div></section>
-<details id="scope" class="scope"><summary>Scope &amp; setup<span aria-hidden="true">Read guide</span></summary><div class="scope-body"><div><h3>Connect a compatible client</h3><ol><li>Configure Inlay's upstream URL for your existing provider.</li><li>Point the client's supported HTTP base URL at this Inlay instance's <code>/v1</code> endpoint. The client keeps responsibility for authentication.</li><li>Use the client normally, then look for admitted exchanges and recorded outcomes here.</li></ol><p>Starting Inlay does not capture other open apps. WebSocket traffic and general coding-agent compatibility are unsupported.</p></div><div><h3>Keep aggregate history</h3><p>Set <code>INLAY_HISTORY_DIR</code> to a private local directory before starting the server. Retention defaults to 20 sessions; <code>INLAY_HISTORY_MAX_SESSIONS</code> accepts 1–100.</p><p>Only aggregate summaries are written, every five seconds and on normal close. Abrupt stops can lose recent updates or leave a lock requiring manual recovery.</p><h3>Know the boundary</h3><p>This view cannot establish task success, retries, provider receipt, cost savings or whole-run capture. Missing evidence remains unavailable.</p></div></div></details>
+<section id="recent-activity" class="section"><div class="section-heading"><h2>Recent activity</h2><span id="recent-scope" class="section-note">Latest 20 outcomes</span></div><div class="filters" aria-label="Filter recent outcomes"><label>Route<select id="recent-route"><option value="">All routes</option></select></label><label>Input usage<select id="recent-usage"><option value="">All availability</option><option value="available">Available</option><option value="missing">Missing</option></select></label><label>Transport<select id="recent-transport"><option value="">All flags</option><option value="completed">Completed · completed is true</option><option value="cancelled">Cancelled · cancelled is true</option><option value="incomplete">Incomplete · response or recurrence is incomplete</option><option value="unavailable">Unavailable · a relevant flag is unavailable</option></select></label></div><p id="recent-count" class="filter-count" aria-live="polite">Waiting for data</p><p id="outcomes-status" class="support-copy" aria-live="polite"></p><div class="table-wrap"><table class="recent-table"><caption class="visually-hidden">Recent recorded outcome measurements</caption><thead><tr><th scope="col">Route</th><th scope="col">Duration</th><th scope="col">Request bytes</th><th scope="col">Response bytes</th><th scope="col">Input tokens</th><th scope="col">Output tokens</th><th scope="col">Structure</th><th scope="col">Previously seen</th><th scope="col">Transport</th></tr></thead><tbody id="recent"><tr class="empty-row"><td colspan="9">Waiting for data</td></tr></tbody></table></div><button id="outcomes-previous" type="button" hidden>Previous outcome page</button><button id="outcomes-more" type="button" hidden>Next outcome page</button><button id="live-outcomes" type="button" hidden>Return to current activity</button></section>
+<section id="saved-sessions" class="section"><div class="section-heading"><h2>Saved sessions</h2><span class="section-note">Permanent local archive · content-free measurements</span></div><div id="history-filters" class="filters" aria-label="Filter saved sessions" hidden><label>State<select id="history-state"><option value="">All states</option><option value="running">Running</option><option value="closed">Closed</option><option value="unknown">End state unknown</option></select></label><label>Started from (UTC)<input id="history-from" type="date"></label><label>Started to (UTC)<input id="history-to" type="date"></label><label>Project label<input id="history-project" type="text" list="history-project-options" placeholder="All projects"><datalist id="history-project-options"><option value="unassigned">Unassigned</option></datalist></label><label>Order<select id="history-order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label></div><p class="support-copy">Session summaries and content-free outcome measurements are kept on disk without an eviction limit. Older archive rows may not include project labels. Project suggestions come from loaded sessions and this Inlay configuration; you can enter an older label to search the full archive, or choose Unassigned. Select a session to view its saved outcomes. Exports include current totals and selected saved-session aggregates.</p><p id="history-count" class="filter-count" aria-live="polite"></p><div id="history" class="history">History status has not loaded.</div><button id="history-first" type="button" hidden>Back to newest sessions</button><button id="history-more" type="button" hidden>Next session page</button></section>
+<details id="scope" class="scope"><summary>Scope &amp; setup<span aria-hidden="true">Read guide</span></summary><div class="scope-body"><div><h3>Connect a compatible client</h3><ol><li>Configure Inlay's upstream URL for your existing provider.</li><li>Point the client's supported HTTP base URL at this Inlay instance's <code>/v1</code> endpoint. The client keeps responsibility for authentication.</li><li>Use the client normally, then look for admitted exchanges and recorded outcomes here.</li></ol><p>Starting Inlay does not capture other open apps. WebSocket traffic and general coding-agent compatibility are unsupported.</p></div><div><h3>Keep local history</h3><p>Set <code>INLAY_HISTORY_DIR</code> to a private local directory before starting the server. Session summaries and bounded, content-free outcome measurements are saved continuously and kept without an automatic eviction limit.</p><p>Inlay recovers saved history after an abrupt stop. Records from the latest interrupted exchange may be unavailable.</p><h3>Know the boundary</h3><p>This view cannot establish task success, retries, provider receipt, cost savings or whole-run capture. Missing evidence remains unavailable.</p></div></div></details>
 <footer><span>Inlay</span><span>Local measurements · No workload content retained</span></footer>
 </main></div><script src="/dashboard/export.js" defer></script><script src="/dashboard/app.js" defer></script></body></html>`;
 
 export const DASHBOARD_CSS = `
-:root{color-scheme:dark;--ground:#131513;--surface:#1b1e1b;--raised:#222622;--ink:#e8ebe5;--muted:#a8b0a5;--accent:#b5cbaa;--line:#353b34;--warning:#edd3a7;--warning-bg:#302b22;--danger:#e9b3ac;font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;font-size:14px;line-height:1.55;color:var(--ink);background:var(--ground);font-synthesis:none;text-rendering:optimizeLegibility}
+:root{color-scheme:dark;--ground:#10141c;--surface:#171d29;--raised:#202938;--ink:#e6edf8;--muted:#a4afc2;--accent:#7da7ff;--line:#303a4a;--warning:#f0d19b;--warning-bg:#302923;--danger:#efaaa7;font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;font-size:14px;line-height:1.55;color:var(--ink);background:var(--ground);font-synthesis:none;text-rendering:optimizeLegibility}
 *{box-sizing:border-box}
 body{margin:0}
 a{color:inherit;text-decoration:none}
@@ -356,18 +356,24 @@ export const DASHBOARD_JS = `(() => {
 
   const recentControls = ['recent-route', 'recent-usage', 'recent-transport'];
   let recentRecords = [];
+  let currentRecentRecords = [];
+  let selectedOutcomeSession = null;
+  let selectedOutcomeTotal = null;
+  let selectedOutcomeOffset = null;
+  let savedOutcomeRows = [];
+  let selectedOutcomePageStart = 0;
   let visibleRecent = [];
   let visibleHistory = [];
   let viewCurrent = null;
   let viewModes = {};
-  let viewHistory = { status: 'unavailable', reason: null, retentionSessions: 0 };
+  let viewHistory = { status: 'unavailable', reason: null, retentionSessions: null, sessions: [], nextCursor: null };
   let rendering = false;
   function emitView() {
     if (!viewCurrent || typeof CustomEvent !== 'function') return;
     document.dispatchEvent(new CustomEvent('inlay:view', { detail: {
       current: viewCurrent, modes: viewModes,
-      history: { status: viewHistory?.status, reason: viewHistory?.reason ?? null, retentionSessions: viewHistory?.retentionSessions ?? 0, sessions: visibleHistory },
-      selection: Object.fromEntries(['history-state', 'history-from', 'history-to', 'history-order'].map(id => [id, $(id).value]))
+      history: { status: viewHistory?.status, reason: viewHistory?.reason ?? null, retentionSessions: viewHistory?.retentionSessions ?? null, sessions: visibleHistory },
+      selection: Object.fromEntries(['history-state', 'history-from', 'history-to', 'history-order', 'history-project'].map(id => [id, $(id).value]))
     } }));
   }
   let recentViewProjection = null;
@@ -393,13 +399,14 @@ export const DASHBOARD_JS = `(() => {
     recentViewProjection = projection;
     const parent = clear('recent');
     const active = recentControls.some(id => $(id).value !== '');
-    $('recent-count').textContent = recentRecords.length === 0 ? '0 of 0 retained outcomes · No recorded outcomes'
-      : format(records.length) + ' of ' + format(recentRecords.length) + ' retained outcomes' + (active && records.length === 0 ? ' · No matches' : '');
+    const outcomeUnit = selectedOutcomeSession ? 'saved outcome rows' : 'retained outcomes';
+    $('recent-count').textContent = recentRecords.length === 0 ? '0 of 0 ' + outcomeUnit + (selectedOutcomeSession ? ' · No saved outcome rows' : ' · No recorded outcomes')
+      : format(records.length) + ' of ' + format(recentRecords.length) + ' ' + outcomeUnit + (active && records.length === 0 ? ' · No matches' : '');
     if (records.length === 0) {
       const row = document.createElement('tr'); row.className = 'empty-row';
       const empty = document.createElement('td'); empty.colSpan = 9;
-      addText(empty, recentRecords.length === 0 ? 'No recorded outcomes' : 'No outcomes match these filters', 'empty-title');
-      if (recentRecords.length === 0) addText(empty, 'Only requests explicitly routed through Inlay produce observations.');
+      addText(empty, recentRecords.length === 0 ? (selectedOutcomeSession ? 'No saved outcome rows' : 'No recorded outcomes') : 'No outcomes match these filters', 'empty-title');
+      if (recentRecords.length === 0 && !selectedOutcomeSession) addText(empty, 'Only requests explicitly routed through Inlay produce observations.');
       row.append(empty); parent.append(row);
       if (!rendering) emitView();
       return;
@@ -424,7 +431,12 @@ export const DASHBOARD_JS = `(() => {
   }
   recentControls.forEach(id => $(id).addEventListener('change', updateRecent));
   function renderRecent(records) {
-    recentRecords = Array.isArray(records) ? records.slice(0, 20) : [];
+    currentRecentRecords = Array.isArray(records) ? records.slice(0, 20) : [];
+    recentRecords = selectedOutcomeSession ? savedOutcomeRows.slice() : currentRecentRecords;
+    $('recent-scope').textContent = selectedOutcomeSession ? 'Saved session outcomes' : 'Latest 20 outcomes';
+    $('outcomes-more').hidden = !selectedOutcomeSession || selectedOutcomeOffset === null;
+    $('outcomes-previous').hidden = !selectedOutcomeSession || selectedOutcomePageStart === 0;
+    $('live-outcomes').hidden = !selectedOutcomeSession;
     const route = $('recent-route');
     const selected = route.value;
     const routes = ['/v1/responses', '/v1/codex/responses', '/v1/chat/completions'];
@@ -439,11 +451,126 @@ export const DASHBOARD_JS = `(() => {
     updateRecent();
   }
 
+  async function loadSavedOutcomes(sessionId, button, outcomeTotal = null) {
+    selectedOutcomeSession = sessionId;
+    selectedOutcomeTotal = outcomeTotal;
+    selectedOutcomePageStart = 0;
+    $('live-outcomes').hidden = false;
+    selectedOutcomeOffset = 0;
+    savedOutcomeRows = [];
+    $('outcomes-status').textContent = 'Loading saved outcome rows…';
+    recentRecords = [];
+    updateRecent();
+    await fetchSavedOutcomePage(button, 0);
+    document.getElementById('recent-activity').scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+  async function fetchSavedOutcomePage(button, requestedOffset) {
+    if (!selectedOutcomeSession) return;
+    if (button) button.disabled = true;
+    try {
+      const offset = requestedOffset;
+      const response = await fetch('/dashboard/outcomes?session=' + encodeURIComponent(selectedOutcomeSession) + '&offset=' + String(offset || 0), { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const page = await response.json();
+      if (!Array.isArray(page?.rows)) throw new Error('Invalid saved outcomes');
+      savedOutcomeRows = page.rows.slice();
+      selectedOutcomePageStart = offset;
+      selectedOutcomeOffset = Number.isSafeInteger(page.nextOffset) && page.nextOffset >= 0 ? page.nextOffset : null;
+      const totalSaved = Number.isSafeInteger(page.savedRows) && page.savedRows >= 0 ? page.savedRows : null;
+      const warnings = [];
+      if (page.missingEarlierRows === true) warnings.push('Earlier outcome rows were not saved and cannot be recovered.');
+      if (page.incompleteTail === true) warnings.push('The saved outcome list may be incomplete at its end.');
+      if (totalSaved !== null && selectedOutcomeTotal !== null && totalSaved < selectedOutcomeTotal) warnings.push('Only ' + format(totalSaved) + ' outcome rows are saved; the session summary reports ' + format(selectedOutcomeTotal) + '.');
+      $('outcomes-status').textContent = 'Showing ' + format(savedOutcomeRows.length) + ' outcome rows on this page' + (totalSaved === null ? '.' : '; ' + format(totalSaved) + ' rows saved for this session.') + (warnings.length ? ' ' + warnings.join(' ') : '');
+      recentRecords = savedOutcomeRows.slice();
+      updateRecent();
+      $('outcomes-more').hidden = selectedOutcomeOffset === null;
+      $('outcomes-previous').hidden = selectedOutcomePageStart === 0;
+    } catch {
+      if (selectedOutcomePageStart === 0 && savedOutcomeRows.length === 0) {
+        selectedOutcomeSession = null;
+        selectedOutcomeOffset = null;
+        renderRecent(currentRecentRecords);
+      }
+      $('outcomes-status').textContent = 'Saved outcome rows are unavailable. Current activity remains available.';
+      $('outcomes-more').hidden = true;
+    } finally { if (button) button.disabled = false; }
+  }
+  $('outcomes-more').addEventListener('click', event => fetchSavedOutcomePage(event.currentTarget, selectedOutcomeOffset));
+  $('outcomes-previous').addEventListener('click', event => fetchSavedOutcomePage(event.currentTarget, Math.max(0, selectedOutcomePageStart - 50)));
+  $('live-outcomes').addEventListener('click', () => {
+    selectedOutcomeSession = null;
+    selectedOutcomeOffset = null;
+    savedOutcomeRows = [];
+    $('outcomes-status').textContent = '';
+    renderRecent(currentRecentRecords);
+  });
+
   const historyDisclosures = new Map();
   let historyInfo = null;
   let historyEmpty = null;
-  const historyControls = ['history-state', 'history-from', 'history-to', 'history-order'];
-  historyControls.forEach(id => $(id).addEventListener('change', () => { if (lastHistory) renderHistory(lastHistory); }));
+  const historyControls = ['history-state', 'history-from', 'history-to', 'history-project', 'history-order'];
+  const historyStorageKey = 'inlay.dashboard.history-filters.v1';
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyStorageKey) || '{}');
+      for (const id of ['history-state', 'history-from', 'history-to', 'history-project']) if (typeof saved[id] === 'string') $(id).value = saved[id];
+      if (['newest', 'oldest'].includes(saved['history-order'])) $('history-order').value = saved['history-order'];
+    } catch { /* Ignore invalid local filter preferences. */ }
+  }
+  let historyCursor = null;
+  let historyLoading = false;
+  let historyNeedsRefresh = false;
+  let historyInitialized = false;
+  let historyGeneration = 0;
+  const knownProjects = new Set();
+  const configuredProjects = new Set();
+  function persistHistoryFilters() {
+    if (typeof localStorage === 'undefined') return;
+    try { localStorage.setItem(historyStorageKey, JSON.stringify(Object.fromEntries(['history-state', 'history-from', 'history-to', 'history-project', 'history-order'].map(id => [id, $(id).value])))); } catch { /* Storage is optional. */ }
+  }
+  function historyUrl(cursor = null) {
+    const parts = [];
+    for (const [id, key] of [['history-state', 'state'], ['history-from', 'from'], ['history-to', 'to'], ['history-project', 'project'], ['history-order', 'order']]) {
+      const value = $(id).value;
+      if (value) parts.push(encodeURIComponent(key) + '=' + encodeURIComponent(value));
+    }
+    if (cursor) parts.push('cursor=' + encodeURIComponent(cursor));
+    return '/dashboard/history' + (parts.length ? '?' + parts.join('&') : '');
+  }
+  async function fetchHistoryPage(cursor = null) {
+    if (historyLoading) return;
+    historyLoading = true;
+    const generation = historyGeneration;
+    const button = $('history-more');
+    button.disabled = true;
+    try {
+      const response = await fetch(historyUrl(cursor), { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const page = await response.json();
+      const sessions = Array.isArray(page?.sessions) ? page.sessions : null;
+      if (!sessions || generation !== historyGeneration) return;
+      historyCursor = typeof page.nextCursor === 'string' ? page.nextCursor : null;
+      renderHistory({ ...(lastHistory || {}), status: 'ready', reason: null, retentionSessions: null, ...page, sessions });
+    } catch { /* The latest /dashboard/data snapshot remains visible if paging is unavailable. */ }
+    finally {
+      historyLoading = false;
+      button.disabled = false;
+      button.hidden = !historyCursor;
+      $('history-first').hidden = !cursor;
+      if (historyNeedsRefresh) { historyNeedsRefresh = false; fetchHistoryPage(); }
+    }
+  }
+  historyControls.forEach(id => $(id).addEventListener('change', () => {
+    persistHistoryFilters();
+    historyGeneration += 1;
+    historyCursor = null;
+    if (lastHistory) renderHistory({ ...lastHistory, nextCursor: null });
+    if (historyLoading) historyNeedsRefresh = true; else fetchHistoryPage();
+  }));
+  $('history-more').addEventListener('click', () => { if (historyCursor) fetchHistoryPage(historyCursor); });
+  $('history-first').addEventListener('click', () => { historyCursor = null; fetchHistoryPage(); });
+  ['history-from', 'history-to', 'history-project'].forEach(id => $(id).addEventListener('input', persistHistoryFilters));
   let lastHistory = null;
   function renderHistory(history) {
     const parent = $('history');
@@ -454,7 +581,7 @@ export const DASHBOARD_JS = `(() => {
       historyInfo = null;
       historyEmpty = null;
       lastHistory = null;
-      viewHistory = history || { status: 'unavailable', reason: null, retentionSessions: 0 };
+      viewHistory = history || { status: 'unavailable', reason: null, retentionSessions: null, sessions: [], nextCursor: null };
       visibleHistory = [];
       $('history-count').textContent = '';
       const empty = document.createElement('div');
@@ -471,34 +598,49 @@ export const DASHBOARD_JS = `(() => {
       return;
     }
     lastHistory = history;
-    const sessions = Array.isArray(history.sessions) ? history.sessions.slice(0, 100) : [];
+    const sessions = Array.isArray(history.sessions) ? history.sessions : [];
+    knownProjects.clear();
+    for (const project of configuredProjects) knownProjects.add(project);
+    for (const session of sessions) if (typeof session.project === 'string' && session.project.length) knownProjects.add(session.project);
     const stateFilter = $('history-state').value;
     const from = $('history-from').value;
     const to = $('history-to').value;
     const order = $('history-order').value;
     const invalidRange = from && to && from > to;
+    const selectedProject = $('history-project').value;
     const filtered = sessions.filter(session => {
       if (invalidRange) return false;
       const state = ['running', 'closed'].includes(session.state) ? session.state : 'unknown';
       const started = typeof session.startedAt === 'string' ? session.startedAt.slice(0, 10) : '';
-      return (!stateFilter || state === stateFilter) && (!from || started >= from) && (!to || started <= to);
+      return (!stateFilter || state === stateFilter) && (!from || started >= from) && (!to || started <= to) && (!selectedProject || (selectedProject === 'unassigned' ? session.project === null : session.project === selectedProject));
     });
     filtered.sort((a, b) => {
       const aTime = Date.parse(a.startedAt) || 0, bTime = Date.parse(b.startedAt) || 0;
       return order === 'oldest' ? aTime - bTime : bTime - aTime;
     });
-    $('history-count').textContent = sessions.length === 0 ? '0 of 0 retained summaries · No stored sessions'
-      : format(filtered.length) + ' of ' + format(sessions.length) + ' retained summaries' + (invalidRange ? ' · Start-date range is reversed' : filtered.length === 0 ? ' · No matches' : '');
+    const hasHistoryFilter = Boolean(stateFilter || from || to || selectedProject);
+    $('history-count').textContent = sessions.length === 0 ? (history.nextCursor ? 'No sessions on this page' : hasHistoryFilter ? 'No saved sessions match these filters' : 'No stored sessions')
+      : format(filtered.length) + ' sessions on this page' + (history.nextCursor ? ' · More sessions available' : ' · End of archive') + (invalidRange ? ' · Start-date range is reversed' : filtered.length === 0 ? ' · No matches' : '');
     if (!historyInfo) {
       clear('history');
       historyInfo = addText(parent, '', 'detail');
     }
-    historyInfo.textContent = 'Retained aggregate summaries · retention limit ' + format(history.retentionSessions) + ' sessions';
+    historyInfo.textContent = 'Permanent content-free aggregate archive · no automatic eviction';
     const visible = filtered;
     visibleHistory = visible;
     viewHistory = history;
     if (!historyEmpty) { historyEmpty = document.createElement('p'); historyEmpty.className = 'filter-count'; parent.append(historyEmpty); }
     historyEmpty.textContent = visible.length === 0 && sessions.length > 0 ? 'No saved sessions match these filters.' : '';
+    $('history-more').hidden = !history.nextCursor;
+    const projectSelect = $('history-project');
+    const projectOptions = $('history-project-options');
+    const options = Array.from(new Set([...knownProjects, 'unassigned'])).sort();
+    const projectKey = JSON.stringify(options);
+    if (projectOptions.dataset?.optionsKey !== projectKey) {
+      while (projectOptions.firstChild) projectOptions.removeChild(projectOptions.firstChild);
+      for (const project of options) { const option = document.createElement('option'); option.value = project; option.textContent = project === 'unassigned' ? 'Unassigned' : project; projectOptions.append(option); }
+      if (projectOptions.dataset) projectOptions.dataset.optionsKey = projectKey;
+    }
     const keys = new Set(visible.map(session => session.sessionId));
     for (const [key, nodes] of historyDisclosures) {
       if (!keys.has(key)) { parent.removeChild(nodes.details); historyDisclosures.delete(key); }
@@ -518,7 +660,17 @@ export const DASHBOARD_JS = `(() => {
         const metrics = document.createElement('div');
         metrics.className = 'detail-metrics';
         details.append(metrics);
-        nodes = { details, date, description, totalLabel, metrics };
+        const actions = document.createElement('div');
+        actions.className = 'session-actions';
+        const outcomesButton = document.createElement('button');
+        outcomesButton.type = 'button';
+        outcomesButton.textContent = 'View saved outcomes';
+        outcomesButton.addEventListener('click', () => loadSavedOutcomes(session.sessionId, outcomesButton, session.totals?.outcomes ?? null));
+        actions.append(outcomesButton);
+        const outcomes = document.createElement('div');
+        outcomes.className = 'saved-outcomes';
+        details.append(actions, outcomes);
+        nodes = { details, date, description, totalLabel, metrics, outcomes, outcomesButton };
         historyDisclosures.set(session.sessionId, nodes);
       }
       // Reuse the disclosure and its summary so polling preserves focus and open state.
@@ -526,7 +678,11 @@ export const DASHBOARD_JS = `(() => {
       nodes.date.textContent = dateLabel(session.startedAt);
       const state = session.state === 'running' ? 'Running at last checkpoint' : session.state === 'closed' ? 'Closed' : 'End state unknown';
       nodes.description.textContent = state + ' · ' + (session.endedAt ? 'Ended ' + dateLabel(session.endedAt) : 'Unknown / not ended');
+      if (typeof session.project === 'string' && session.project.length) nodes.description.textContent += ' · Project: ' + session.project;
+      else if (session.project === null) nodes.description.textContent += ' · No project assigned';
+      else nodes.description.textContent += ' · Project label unavailable';
       const totals = session.totals || {};
+      nodes.outcomeTotal = totals.outcomes;
       nodes.totalLabel.textContent = format(totals.outcomes) + ' outcomes · View summary';
       const metrics = nodes.metrics;
       while (metrics.firstChild) metrics.removeChild(metrics.firstChild);
@@ -560,7 +716,24 @@ export const DASHBOARD_JS = `(() => {
     renderIntegrity(totals);
     renderRecurrence(session, totals, data.modes || {});
     renderRecent(data.recent);
-    renderHistory(data.history);
+    if (!historyInitialized) {
+      historyInitialized = true;
+      if (typeof data.current.project === 'string' && data.current.project.length) configuredProjects.add(data.current.project);
+      if (typeof data.project === 'string' && data.project.length) configuredProjects.add(data.project);
+      if (typeof data.config?.project === 'string' && data.config.project.length) configuredProjects.add(data.config.project);
+      renderHistory(data.history);
+      if (data.history?.status === 'ready') fetchHistoryPage();
+    } else if (data.history?.status === 'ready' && lastHistory) {
+      if (typeof data.current.project === 'string' && data.current.project.length) configuredProjects.add(data.current.project);
+      const merged = new Map((lastHistory.sessions || []).map(item => [item.sessionId, item]));
+      for (const item of data.history.sessions || []) if (merged.has(item.sessionId)) merged.set(item.sessionId, item);
+      const sortAscending = $('history-order').value === 'oldest';
+      const sessions = Array.from(merged.values()).sort((a, b) => {
+        const delta = (Date.parse(a.startedAt) || 0) - (Date.parse(b.startedAt) || 0);
+        return sortAscending ? delta : -delta;
+      });
+      renderHistory({ ...data.history, retentionSessions: null, sessions, nextCursor: historyCursor ?? data.history.nextCursor ?? null });
+    }
     rendering = false;
     emitView();
   }

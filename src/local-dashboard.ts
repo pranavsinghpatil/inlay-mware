@@ -8,6 +8,7 @@ import type { ExactItemRecurrenceTracker } from "./observation.ts";
 import { sendJson } from "./http.ts";
 import { ObservationAccumulator, projectRecent, projectRecurrence } from "./local-observation.ts";
 import { LocalHistory, type SessionSummary } from "./local-history.ts";
+import { LocalArchive, type ArchivedSession } from "./local-archive.ts";
 import { DASHBOARD_HTML, DASHBOARD_CSS, DASHBOARD_JS } from "./dashboard.ts";
 import { DASHBOARD_EXPORT_JS } from "./dashboard-export.ts";
 
@@ -18,7 +19,7 @@ const CHECKPOINT_MS = 5_000;
 const paths = new Set(["/", "/dashboard", "/dashboard/", "/dashboard/data", "/dashboard/style.css", "/dashboard/app.js", "/dashboard/logo.png", "/dashboard/export.js"]);
 
 export function isDashboardRequest(request: IncomingMessage): boolean {
-  return request.method === "GET" && paths.has(request.url ?? "");
+  return request.method === "GET" && (paths.has(request.url ?? "") || /^\/dashboard\/(history|outcomes)(?:\?|$)/.test(request.url ?? ""));
 }
 
 function localBrowserRequest(request: IncomingMessage): boolean {
@@ -37,6 +38,7 @@ function localBrowserRequest(request: IncomingMessage): boolean {
 export class LocalDashboard {
   #accumulator = new ObservationAccumulator();
   #history: LocalHistory;
+  #archive: LocalArchive | undefined;
   #startedAt = new Date().toISOString();
   #sessionId = randomUUID();
   #endedAt: string | null = null;
@@ -56,13 +58,13 @@ export class LocalDashboard {
     this.#history = new LocalHistory(undefined, config.historyMaxSessions ?? 20);
     this.#unsubscribe = metrics.subscribeRecords((metric) => {
       if (!this.#available) return;
-      try { this.#accumulator.record(metric); } catch { this.#available = false; }
+      try { this.#accumulator.record(metric); this.#archive?.record(this.#archivedSummary(), projectRecent(metric)); } catch { this.#available = false; }
     });
   }
 
   attach(server: Server): void {
     server.once("listening", () => {
-      this.#history = new LocalHistory(this.#config.historyDirectory, this.#config.historyMaxSessions ?? 20);
+      if (this.#config.historyDirectory !== undefined) this.#archive = new LocalArchive(this.#config.historyDirectory);
       this.#checkpoint();
       this.#timer = setInterval(() => this.#checkpoint(), CHECKPOINT_MS);
       this.#timer.unref();
@@ -71,6 +73,7 @@ export class LocalDashboard {
       if (this.#timer) clearInterval(this.#timer);
       this.#unsubscribe();
       this.#endedAt = new Date().toISOString();
+      this.#archive?.close(this.#available ? this.#archivedSummary() : undefined);
       void this.#history.close(this.#available ? this.#summary() : undefined).catch(() => {});
     });
   }
@@ -85,7 +88,10 @@ export class LocalDashboard {
     };
   }
 
+  #archivedSummary(): ArchivedSession { return { ...this.#summary(), project: this.#config.projectLabel ?? null }; }
+
   #checkpoint(): void {
+    if (this.#available) this.#archive?.save(this.#archivedSummary());
     if (this.#available) void this.#history.save(this.#summary()).catch(() => {});
   }
 
@@ -100,19 +106,34 @@ export class LocalDashboard {
       sendJson(response, 403, { error: { code: "inlay_dashboard_local_only" } });
       return true;
     }
+    const dashboardUrl = new URL(request.url!, "http://localhost");
+    if (dashboardUrl.pathname === "/dashboard/history") {
+      await this.#archive?.ready;
+      const q = dashboardUrl.searchParams;
+      sendJson(response, 200, await this.#archive?.page({ cursor: q.get("cursor") ?? undefined, state: q.get("state") ?? undefined, from: q.get("from") ?? undefined, to: q.get("to") ?? undefined, order: q.get("order") ?? undefined, project: q.get("project") ?? undefined }) ?? this.#history.snapshot());
+      return true;
+    }
+    if (dashboardUrl.pathname === "/dashboard/outcomes") {
+      await this.#archive?.ready;
+      const outcomes = this.#archive?.outcomes(dashboardUrl.searchParams.get("session") ?? "", Number(dashboardUrl.searchParams.get("offset") ?? 0));
+      if (outcomes) { const { lastSummary, ...page } = outcomes; sendJson(response, 200, page); }
+      else sendJson(response, 200, { rows: [], nextOffset: null, savedRows: 0, missingEarlierRows: true, incompleteTail: false });
+      return true;
+    }
     if (request.url === "/dashboard/data") {
+      await this.#archive?.ready;
       await this.#history.ready;
       if (!this.#available) {
         sendJson(response, 503, { error: { code: "inlay_dashboard_aggregation_unavailable" } });
         return true;
       }
       const snapshot = this.#metrics.snapshot() as { recent: RequestMetric[] };
-      const history = this.#history.snapshot();
+      const history = this.#archive ? await this.#archive.page() : this.#history.snapshot();
       sendJson(response, 200, {
         version: 1,
         modes: { observation: this.#config.observationMode, recurrence: this.#config.recurrenceProbe ?? "off" },
-        current: this.#summary(), recent: snapshot.recent.slice(0, 20).map(projectRecent),
-        history: { ...history, sessions: history.sessions.reverse() }, refreshMs: REFRESH_MS, checkpointMs: CHECKPOINT_MS,
+        current: this.#archivedSummary(), recent: this.#archive ? this.#archive.recent() : snapshot.recent.slice(0, 20).map(projectRecent),
+        history: { ...history, sessions: this.#archive ? history.sessions : history.sessions.reverse() }, refreshMs: REFRESH_MS, checkpointMs: CHECKPOINT_MS,
       });
       return true;
     }

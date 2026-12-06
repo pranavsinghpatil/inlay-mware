@@ -14,10 +14,10 @@ class Element {
   colSpan = 1;
   open = false;
   value = "";
-  private listeners = new Map<string, (() => void)[]>();
+  private listeners = new Map<string, ((event?: { currentTarget?: Element }) => void)[]>();
   append(...elements: Element[]) { this.children.push(...elements); }
-  addEventListener(type: string, listener: () => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
-  dispatch(type: string) { for (const listener of this.listeners.get(type) ?? []) listener(); }
+  addEventListener(type: string, listener: (event?: { currentTarget?: Element }) => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
+  dispatch(type: string, event: { currentTarget?: Element } = {}) { for (const listener of this.listeners.get(type) ?? []) listener(event); }
   insertBefore(element: Element, reference: Element | null) {
     const old = this.children.indexOf(element);
     if (old >= 0) this.children.splice(old, 1);
@@ -28,7 +28,7 @@ class Element {
   get firstChild() { return this.children[0] ?? null; }
 }
 
-function harness(fetchImpl: (...args: unknown[]) => Promise<unknown>) {
+function harness(fetchImpl: (...args: unknown[]) => Promise<unknown>, storage?: Map<string, string>) {
   const elements = new Map<string, Element>();
   const events: { type: string; detail: unknown }[] = [];
   const timers: { callback: () => void; delay: number }[] = [];
@@ -41,6 +41,7 @@ function harness(fetchImpl: (...args: unknown[]) => Promise<unknown>) {
     document,
     CustomEvent: class { type: string; detail: unknown; constructor(type: string, init: { detail: unknown }) { this.type = type; this.detail = init.detail; } },
     fetch: fetchImpl,
+    ...(storage ? { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) } } : {}),
     AbortController,
     Intl,
     Date,
@@ -68,7 +69,7 @@ function payload() {
       recurrence: { recurringGroupCount: 3, groupsTruncated: false, comparisonIncomplete: false },
     },
     recent: [{ route: "/v1/responses", durationMs: 18, requestBytes: 12, responseBytes: null, inputTokens: 12 as number | null, outputTokens: null, cachedInputTokens: 2, canonicalBytes: 20, inputItems: 2, previouslySeenItems: 1, completed: true, cancelled: false, terminalEventObserved: true, responseObservationIncomplete: false, requestStructureUnavailableReason: null, recurrenceIncomplete: false }],
-    history: { status: "off", reason: null as string | null, retentionSessions: 20, sessions: [] as object[] }, refreshMs: 2000, checkpointMs: 5000,
+    history: { status: "off", reason: null as string | null, retentionSessions: 20 as number | null, sessions: [] as object[], nextCursor: null as string | null } as { status: string; reason: string | null; retentionSessions: number | null; sessions: object[]; nextCursor?: string | null }, refreshMs: 2000, checkpointMs: 5000,
   };
 }
 
@@ -106,8 +107,8 @@ test("renders coverage, approved summaries and missing values without inventing 
   const historyDashboard = harness(async () => ({ ok: true, json: async () => data }));
   await new Promise(resolve => setImmediate(resolve));
   const history = historyDashboard.flatten(historyDashboard.elements.get("history")!);
-  assert.match(historyDashboard.elements.get("history-count")!.textContent, /1 of 1 retained summaries/);
-  assert.match(history, /12 sessions/);
+  assert.match(historyDashboard.elements.get("history-count")!.textContent, /1 sessions on this page/);
+  assert.match(history, /no automatic eviction/);
   assert.match(history, /1 available · 1 missing/);
   assert.match(history, /Known response incomplete/);
   assert.match(history, /Recurrence incomplete/);
@@ -152,7 +153,7 @@ test("historical usage keeps coverage and incomplete flags separate from success
   assert.match(history, /1 available · 1 missing/);
   assert.match(history, /0 yes · 1 no · 1 unavailable/);
   assert.match(history, /2 yes · 0 no · 0 unavailable/);
-  assert.match(history, /12 sessions/);
+  assert.match(history, /no automatic eviction/);
   assert.doesNotMatch(history, /known positive transport flags/);
 });
 
@@ -233,11 +234,11 @@ test("history filters use bounded stored summaries, date bounds and order", asyn
   data.history = { status: "ready", reason: null, retentionSessions: 20, sessions: [newer, older] };
   const h = harness(async () => ({ ok: true, json: async () => data }));
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(h.elements.get("history-count")!.textContent, /2 of 2 retained summaries/);
+  assert.match(h.elements.get("history-count")!.textContent, /2 sessions on this page/);
   const state = h.elements.get("history-state")!;
   state.value = "closed";
   state.dispatch("change");
-  assert.match(h.elements.get("history-count")!.textContent, /1 of 2 retained summaries/);
+  assert.match(h.elements.get("history-count")!.textContent, /1 sessions on this page/);
   assert.match(h.flatten(h.elements.get("history")!), /Closed/);
   assert.doesNotMatch(h.flatten(h.elements.get("history")!), /Running at last checkpoint/);
   state.value = "";
@@ -250,22 +251,22 @@ test("history filters use bounded stored summaries, date bounds and order", asyn
   const from = h.elements.get("history-from")!;
   from.value = "2026-01-01";
   from.dispatch("change");
-  assert.match(h.elements.get("history-count")!.textContent, /1 of 2 retained summaries/);
+  assert.match(h.elements.get("history-count")!.textContent, /1 sessions on this page/);
   const to = h.elements.get("history-to")!;
   to.value = "2025-12-01";
   to.dispatch("change");
-  assert.match(h.elements.get("history-count")!.textContent, /0 of 2 retained summaries · Start-date range is reversed/);
+  assert.match(h.elements.get("history-count")!.textContent, /0 sessions on this page.*Start-date range is reversed/);
 });
 
 
-test("history filters include older retained summaries beyond the recent twenty and route choice survives eviction", async () => {
+test("history state filters apply within the current archive page and recent route choice survives refresh", async () => {
   const data = payload();
   data.history = { status: "ready", reason: null, retentionSessions: 30, sessions: Array.from({ length: 25 }, (_, index) => ({ ...data.current, sessionId: "saved-" + index, state: index === 24 ? "closed" : "running" })) };
   const h = harness(async () => ({ ok: true, json: async () => data }));
   await new Promise(resolve => setImmediate(resolve));
   const state = h.elements.get("history-state")!;
   state.value = "closed"; state.dispatch("change");
-  assert.match(h.elements.get("history-count")!.textContent, /1 of 25 retained summaries/);
+  assert.match(h.elements.get("history-count")!.textContent, /1 sessions on this page/);
   assert.equal(h.elements.get("history-filters")!.hidden, false);
   const route = h.elements.get("recent-route")!;
   route.value = "/v1/responses"; route.dispatch("change");
@@ -273,4 +274,62 @@ test("history filters include older retained summaries beyond the recent twenty 
   h.timers.find(timer => timer.delay === 2000)!.callback();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(route.value, "/v1/responses");
+});
+
+test("archive pages persist search defaults and saved outcomes show honest partial coverage", async () => {
+  const data = payload();
+  const session = { ...data.current, sessionId: "saved-session-uuid", project: "configured-project", totals: { ...data.current.totals, outcomes: 98 } };
+  data.history = { status: "ready", reason: null, retentionSessions: 20, sessions: [session], nextCursor: null };
+  const calls: string[] = [];
+  const storage = new Map([["inlay.dashboard.history-filters.v1", JSON.stringify({ "history-from": "2026-01-01", "history-to": "", "history-project": "older-project", "history-order": "oldest" })]]);
+  const h = harness(async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url === "/dashboard/data") return { ok: true, json: async () => data };
+    if (url.startsWith("/dashboard/history")) {
+      const resultSession = url.includes("project=unassigned") ? { ...session, project: null } : session;
+      return { ok: true, json: async () => ({ sessions: [resultSession], nextCursor: "cursor-next" }) };
+    }
+    if (url.startsWith("/dashboard/outcomes")) return { ok: true, json: async () => ({ rows: [data.recent[0]], savedRows: 20, missingEarlierRows: true, incompleteTail: true, nextOffset: 50 }) };
+    throw new Error("Unexpected request " + url);
+  }, storage);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.elements.get("history-from")!.value, "2026-01-01");
+  assert.equal(h.elements.get("history-project")!.value, "older-project");
+  assert.equal(h.elements.get("history-order")!.value, "oldest");
+  assert.match(calls.find(url => url.startsWith("/dashboard/history"))!, /project=older-project/);
+  assert.match(calls.find(url => url.startsWith("/dashboard/history"))!, /order=oldest/);
+  assert.match(h.flatten(h.elements.get("history-project-options")!), /configured-project/);
+  assert.equal(h.elements.get("history-more")!.hidden, false);
+  h.elements.get("history-more")!.dispatch("click");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(calls.some(url => url.includes("cursor=cursor-next")));
+  h.elements.get("history-project")!.value = "";
+  h.elements.get("history-project")!.dispatch("change");
+  await new Promise(resolve => setImmediate(resolve));
+
+  const findButton = (root: Element, text: string): Element | undefined => {
+    if (root.textContent === text) return root;
+    for (const child of root.children) { const found = findButton(child, text); if (found) return found; }
+    return undefined;
+  };
+  const viewButton = findButton(h.elements.get("history")!, "View saved outcomes");
+  assert.ok(viewButton);
+  viewButton!.dispatch("click");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(calls.some(url => url === "/dashboard/outcomes?session=saved-session-uuid&offset=0"));
+  assert.match(h.elements.get("outcomes-status")!.textContent, /20 outcome rows are saved; the session summary reports 98/);
+  assert.match(h.elements.get("outcomes-status")!.textContent, /Earlier outcome rows were not saved/);
+  assert.match(h.flatten(h.elements.get("recent")!), /\/v1\/responses/);
+  assert.equal(h.elements.get("outcomes-more")!.hidden, false);
+  h.elements.get("outcomes-more")!.dispatch("click", { currentTarget: h.elements.get("outcomes-more")! });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(calls.some(url => url === "/dashboard/outcomes?session=saved-session-uuid&offset=50"));
+  h.elements.get("live-outcomes")!.dispatch("click");
+  assert.equal(h.elements.get("live-outcomes")!.hidden, true);
+  h.elements.get("history-project")!.value = "unassigned";
+  h.elements.get("history-project")!.dispatch("change");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(calls.some(url => url.includes("project=unassigned")));
+  assert.match(h.flatten(h.elements.get("history")!), /No project assigned/);
 });

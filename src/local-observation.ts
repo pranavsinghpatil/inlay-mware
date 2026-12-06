@@ -336,3 +336,15 @@ export function isObservationTotals(value: unknown): value is ObservationTotals 
     && coverageMatchesOutcomes(recurrence.previouslySeenBytes, value.outcomes)
     && validFlags(recurrence.incomplete) && flagsMatchOutcomes(recurrence.incomplete, value.outcomes);
 }
+
+/** Exact allowlist for durable dashboard rows; excludes content and request identifiers. */
+export function isApprovedRecent(value: unknown): value is ApprovedRecent {
+  if (!isRecord(value)) return false;
+  const numbers = ["durationMs", "requestBytes", "responseBytes", "inputTokens", "outputTokens", "cachedInputTokens", "canonicalBytes", "inputItems", "previouslySeenItems"];
+  const booleans = ["completed", "cancelled", "terminalEventObserved", "responseObservationIncomplete", "recurrenceIncomplete"];
+  return exactKeys(value, ["route", ...numbers, ...booleans, "requestStructureUnavailableReason"])
+    && [...ROUTES, "other"].includes(value.route as ApprovedRecent["route"])
+    && numbers.every(key => value[key] === null || validNumber(value[key]))
+    && booleans.every(key => value[key] === null || typeof value[key] === "boolean")
+    && (value.requestStructureUnavailableReason === null || fixedReason(value.requestStructureUnavailableReason) !== undefined);
+}

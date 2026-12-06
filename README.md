@@ -103,9 +103,20 @@ reported usage/coverage, observation integrity, structure/recurrence and recent
 approved outcomes. It polls locally every two seconds. Missing measurements stay
 unavailable; no task interpretation or optimization recommendations are added.
 
-Local history is opt-in through `INLAY_HISTORY_DIR`. It stores bounded aggregate
-session summaries, never recent request rows or workload content. The default
-retention is 20 sessions, configurable from 1 to 100; files are capped at 2 MiB.
+Dashboard history is saved permanently to `~/.inlay/history` by default. Set
+`INLAY_HISTORY_DIR` to keep a dedicated private directory across server upgrades.
+Content-free outcome measurements and per-server session summaries survive
+restarts; nothing is automatically evicted. The dashboard pages through saved
+sessions and outcomes, with project and UTC date filters. `INLAY_PROJECT` is an
+optional explicit label for this server's new sessions; it does not infer which
+client or agent produced an outcome. The legacy `INLAY_HISTORY_MAX_SESSIONS`
+setting does not limit or delete the permanent archive.
+
+Existing approved aggregate history is imported while preserving its original
+file. Older outcome rows that were already discarded cannot be recovered;
+partial saved coverage is shown explicitly. Current counters describe the current
+server process, while earlier counters remain in Saved sessions. Disk errors are
+shown as unavailable history and do not interrupt forwarding.
 See [daily-use setup and persistence boundaries](docs/local-observation.md).
 This surface is development work and is not part of accepted v0.1.0.
 
