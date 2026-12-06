@@ -30,7 +30,7 @@ export function createTrajectoryServer(store: TrajectoryStore, reader: CodexTraj
         const matching = sessions.filter(s => !model || s.models.includes(model)).filter(s => filter === "failure" ? s.reportedFailure > 0 : filter === "success" ? s.reportedSuccess > 0 : filter === "gap" ? s.gaps > 0 : true).sort((a,b) => a.session.localeCompare(b.session));
         const after = Number(url.searchParams.get("after") ?? 0);
         if (!Number.isSafeInteger(after) || after < 0) { sendJson(response, 400, { error: "invalid_cursor" }); return; }
-        const totals = { events: 0, turns: 0, actions: 0, reportedSuccess: 0, reportedFailure: 0, gaps: 0 };
+        const totals = { events: 0, turns: 0, actions: 0, reportedSuccess: 0, reportedFailure: 0, cancelled: 0, unknown: 0, gaps: 0 };
         for (const s of sessions) for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += s[key];
         sendJson(response, 200, { version: 1, storage, coverage: reader.snapshot(), models, totals, sessions: matching.slice(after, after + 100), next: matching.length > after + 100 ? after + 100 : null }); return;
       }

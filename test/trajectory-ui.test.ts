@@ -20,7 +20,7 @@ test("coverage and connection keep refreshing after more than one session page",
   runInNewContext(TRAJECTORY_JS,{
     document:{getElementById:element,createElement:()=>new Element()},Intl,encodeURIComponent,
     setInterval:(cb:()=>unknown)=>{timers.push(cb);return 1;},
-    fetch:async(path:string)=>{requests++;if(fail)throw new Error("synthetic offline");const u=new URL(path,"http://localhost");let after=Number(u.searchParams.get("after")??0);if(u.pathname==="/events"){if(u.searchParams.get("tail")==="1")after=Math.max(0,eventCount-200);return{ok:true,json:async()=>({rows:Array.from({length:Math.min(200,eventCount-after)},(_,i)=>({sequence:after+i+1,turn:1,action:null,kind:"runtime_action",category:"command",outcome:"unknown",evidence:null,elapsedMs:null,durationMs:null,inputBytes:null,outputBytes:null,changedFiles:null,exitCode:null})),next:after+200<eventCount?after+200:null})};}return{ok:true,json:async()=>({models:[],storage:{status:"ready",reason:null,bytes:100,maxBytes:1000},coverage:{discoveredSources:301,catchingUp:0,pausedSources:0,partialLineSources:0,discoveryUnavailable:false,discoveryLimited:false,ignoredSourceRecords:0},totals:{events,turns:2,actions:0,reportedSuccess:0,reportedFailure:0,gaps:0},sessions:sessions.slice(after,after+100),next:after+100<301?after+100:null})};},
+    fetch:async(path:string)=>{requests++;if(fail)throw new Error("synthetic offline");const u=new URL(path,"http://localhost");let after=Number(u.searchParams.get("after")??0);if(u.pathname==="/events"){if(u.searchParams.get("tail")==="1")after=Math.max(0,eventCount-200);return{ok:true,json:async()=>({rows:Array.from({length:Math.min(200,eventCount-after)},(_,i)=>({sequence:after+i+1,turn:1,action:null,kind:"runtime_action",category:"command",outcome:"unknown",evidence:null,elapsedMs:null,durationMs:null,inputBytes:null,outputBytes:null,changedFiles:null,exitCode:null})),next:after+200<eventCount?after+200:null})};}return{ok:true,json:async()=>({models:[],storage:{status:"ready",reason:null,bytes:100,maxBytes:1000},coverage:{discoveredSources:301,catchingUp:0,pausedSources:0,partialLineSources:0,discoveryUnavailable:false,discoveryLimited:false,ignoredSourceRecords:0},totals:{events,turns:2,actions:3,reportedSuccess:0,reportedFailure:0,cancelled:1,unknown:2,gaps:0},sessions:sessions.slice(after,after+100),next:after+100<301?after+100:null})};},
   });
   const settle=()=>new Promise(resolve=>setImmediate(resolve));await settle();
   assert.equal(element("sessions").children.length,100);
@@ -29,6 +29,8 @@ test("coverage and connection keep refreshing after more than one session page",
   const before=requests;events=999;timers[0]();await settle();
   assert(requests>before);assert.equal(element("sessions").children.length,200,"stats refresh preserves pagination");
   assert.equal(element("totals").children[0].children[0].textContent,"999");
+  const card=(title:string)=>element("totals").children.find(c=>c.textContent===title)?.children[0]?.textContent;
+  assert.equal(card("Cancelled"),"1");assert.equal(card("Outcome unknown"),"2");
   element("sessions").children[0].children[0].children[0].listeners.get("click")!();await settle();
   assert.equal(element("events").children.length,200);assert.equal(element("events").children.at(-1)!.children[0].textContent,"350");
   eventCount=500;timers[0]();await settle();assert.equal(element("events").children.at(-1)!.children[0].textContent,"500","live tail keeps receiving later events");

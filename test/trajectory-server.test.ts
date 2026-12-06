@@ -35,6 +35,9 @@ test("trajectory service presents actual structured tool reports and rejects cro
   const address=server.address();assert(address&&typeof address!=="string");const base="http://127.0.0.1:"+address.port;
   const response=await fetch(base+"/data"); assert.equal(response.status,200);
   const d=await response.json();assert.equal(d.totals.reportedFailure,1);assert.equal(d.totals.turns,1);assert.equal(d.totals.reportedSuccess,0);
+  // RAO/1: the aggregate outcome partition must account for every runtime action, including cancelled and unknown.
+  assert.equal(d.totals.cancelled,0);assert.equal(d.totals.unknown,0);
+  assert.equal(d.totals.reportedSuccess+d.totals.reportedFailure+d.totals.cancelled+d.totals.unknown,d.totals.actions);
   assert.equal(d.sessions[0].taskVerification,"unavailable");assert.equal(d.coverage.proxyExchangeJoin,"unavailable");
   assert.equal((await (await fetch(base+"/data?model=gpt-6.1-sol&outcome=failure")).json()).sessions.length,1);
   assert.equal((await (await fetch(base+"/data?model=other")).json()).sessions.length,0);
