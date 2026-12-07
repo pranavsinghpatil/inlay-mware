@@ -256,6 +256,9 @@ test("forwards the exact Pi Codex Responses alias request without interpreting i
   });
   const firstEvent = 'event: response.output_text.delta\ndata: {"delta":"INLAY_ROUTE_OK"}\n\n';
   const completedEvent = 'event: response.completed\ndata: {"response":{"usage":{"input_tokens":12,"output_tokens":8,"total_tokens":20,"input_tokens_details":{"cached_tokens":3}}}}\n\n';
+  // Later bytes are sent only after the client has read the first event (no timer-spacing dependence).
+  let firstChunkRead!: () => void;
+  const clientReadFirstChunk = new Promise<void>((resolve) => { firstChunkRead = resolve; });
   const upstream = createServer(async (request, response) => {
     assert.equal(request.url, "/backend-api/codex/responses");
     assert.equal(request.headers.authorization, "Bearer subscription-token");
@@ -264,10 +267,9 @@ test("forwards the exact Pi Codex Responses alias request without interpreting i
     assert.equal(Buffer.concat(received).toString("utf8"), requestBody);
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.write(firstEvent);
-    setTimeout(() => {
-      response.write(completedEvent.slice(0, 37));
-      response.end(completedEvent.slice(37));
-    }, 10);
+    await clientReadFirstChunk;
+    response.write(completedEvent.slice(0, 37));
+    setTimeout(() => response.end(completedEvent.slice(37)), 10);
   });
   const upstreamPort = await listen(upstream);
   const metrics = new MetricsStore();
@@ -293,6 +295,7 @@ test("forwards the exact Pi Codex Responses alias request without interpreting i
     const reader = response.body?.getReader();
     assert.ok(reader);
     const first = await reader.read();
+    firstChunkRead();
     assert.equal(new TextDecoder().decode(first.value), firstEvent);
     const remaining: Uint8Array[] = [];
     for (;;) {
