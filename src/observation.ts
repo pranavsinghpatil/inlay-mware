@@ -105,7 +105,11 @@ export interface ProviderUsage {
   outputTokens?: number;
   totalTokens?: number;
   cachedInputTokens?: number;
+  /** Anthropic Messages only: tokens written to the prompt cache. Included in inputTokens. */
+  cacheCreationInputTokens?: number;
 }
+
+export type StreamProtocol = "responses" | "messages";
 
 export interface ResponseStreamObservation {
   responseBytes: number;
@@ -388,8 +392,47 @@ function extractUsage(value: unknown): ProviderUsage | undefined {
   return result;
 }
 
-/** Observes Responses SSE frames while immediately discarding their content. */
+interface MessagesUsage { input?: number; output?: number; cacheCreation?: number; cacheRead?: number }
+
+/** Reads numeric usage from Anthropic Messages SSE events (message_start, message_delta). */
+function extractMessagesUsage(value: unknown): MessagesUsage | undefined {
+  if (!isRecord(value)) return undefined;
+  const candidate = value.type === "message_start" && isRecord(value.message) ? value.message.usage
+    : value.type === "message_delta" ? value.usage : undefined;
+  if (!isRecord(candidate)) return undefined;
+  const usage: MessagesUsage = {
+    input: numeric(candidate.input_tokens),
+    output: numeric(candidate.output_tokens),
+    cacheCreation: numeric(candidate.cache_creation_input_tokens),
+    cacheRead: numeric(candidate.cache_read_input_tokens),
+  };
+  const present = Object.fromEntries(Object.entries(usage).filter(([, entry]) => entry !== undefined));
+  return Object.keys(present).length ? present : undefined;
+}
+
+/**
+ * Anthropic reports input_tokens excluding cache reads and writes. Inlay normalizes inputTokens to
+ * the total prompt tokens (the OpenAI meaning), so cachedInputTokens is a subset in both protocols.
+ */
+function normalizeMessagesUsage(raw: MessagesUsage | undefined): ProviderUsage | undefined {
+  if (!raw) return undefined;
+  const parts = [raw.input, raw.cacheCreation, raw.cacheRead];
+  const inputTokens = raw.input === undefined ? undefined : parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+  const usage: ProviderUsage = {
+    inputTokens,
+    outputTokens: raw.output,
+    totalTokens: inputTokens !== undefined && raw.output !== undefined ? inputTokens + raw.output : undefined,
+    cachedInputTokens: raw.cacheRead,
+    cacheCreationInputTokens: raw.cacheCreation,
+  };
+  return Object.fromEntries(Object.entries(usage).filter(([, entry]) => entry !== undefined)) as ProviderUsage;
+}
+
+/** Observes Responses or Messages SSE frames while immediately discarding their content. */
 export class ResponsesStreamObserver {
+  readonly #protocol: StreamProtocol;
+  #messagesUsage: MessagesUsage | undefined;
+  constructor(protocol: StreamProtocol = "responses") { this.#protocol = protocol; }
   #decoder = new StringDecoder("utf8");
   #pending = "";
   #delimiterTail = "";
@@ -440,7 +483,7 @@ export class ResponsesStreamObserver {
       responseBytes: this.#responseBytes,
       timeToFirstResponseBodyByteMs: this.#timeToFirstResponseBodyByteMs,
       timeToTerminalEventMs: this.#timeToTerminalEventMs,
-      usage: this.#usage,
+      usage: this.#protocol === "messages" ? normalizeMessagesUsage(this.#messagesUsage) : this.#usage,
       terminalEventObserved: this.#terminalEventObserved,
       responseObservationIncomplete: this.#responseObservationIncomplete,
     };
@@ -460,7 +503,8 @@ export class ResponsesStreamObserver {
   #observeEvent(event: string, elapsedMs: number): void {
     if (event.length > MAX_SSE_EVENT_CHARS) return;
     const lines = event.split(/\r?\n/);
-    if (lines.some((line) => line.startsWith("event:") && line.slice("event:".length).trim() === "response.completed")) {
+    const terminalEvent = this.#protocol === "messages" ? "message_stop" : "response.completed";
+    if (lines.some((line) => line.startsWith("event:") && line.slice("event:".length).trim() === terminalEvent)) {
       this.#terminalEventObserved = true;
       this.#timeToTerminalEventMs ??= elapsedMs;
     }
@@ -472,12 +516,17 @@ export class ResponsesStreamObserver {
 
     try {
       const payload = JSON.parse(data);
-      if (isRecord(payload) && payload.type === "response.completed") {
+      if (isRecord(payload) && payload.type === terminalEvent) {
         this.#terminalEventObserved = true;
         this.#timeToTerminalEventMs ??= elapsedMs;
       }
-      const usage = extractUsage(payload);
-      if (usage) this.#usage = { ...this.#usage, ...usage };
+      if (this.#protocol === "messages") {
+        const usage = extractMessagesUsage(payload);
+        if (usage) this.#messagesUsage = { ...this.#messagesUsage, ...usage };
+      } else {
+        const usage = extractUsage(payload);
+        if (usage) this.#usage = { ...this.#usage, ...usage };
+      }
     } catch {
       // Non-JSON SSE data and malformed provider events are ignored.
     }

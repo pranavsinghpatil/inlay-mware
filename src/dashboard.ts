@@ -439,7 +439,7 @@ export const DASHBOARD_JS = `(() => {
     $('live-outcomes').hidden = !selectedOutcomeSession;
     const route = $('recent-route');
     const selected = route.value;
-    const routes = ['/v1/responses', '/v1/codex/responses', '/v1/chat/completions'];
+    const routes = ['/v1/responses', '/v1/codex/responses', '/v1/messages', '/v1/messages/count_tokens', '/v1/chat/completions'];
     const key = JSON.stringify(routes);
     if (routeProjection !== key) {
       routeProjection = key;
