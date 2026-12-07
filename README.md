@@ -34,6 +34,9 @@ generalized reliability and measured developer benefit have not been established
 | --- | --- |
 | `GET /health` | Local server and upstream-configuration status |
 | `GET /metrics` | Process-local measurement snapshot |
+| `GET /`, `GET /dashboard` | Local observation page (unreleased M2) |
+| `GET /dashboard/data` | Approved presentation snapshot (unreleased M2) |
+| `GET /v1/models` | Unobserved model-catalog pass-through (unreleased M2) |
 | `POST /v1/responses` | Codex HTTP Responses profile |
 | `POST /v1/codex/responses` | Narrow Pi Codex Responses alias |
 | `POST /v1/chat/completions` | Synthetic-tested compatibility route |
@@ -41,7 +44,10 @@ generalized reliability and measured developer benefit have not been established
 Codex routing was validated for the recorded HTTP Responses profile.
 One Pi 0.86.0 experiment validated the explicitly loaded adapter and alias.
 These results do not establish general Codex, Pi or multi-harness compatibility.
-Model discovery and WebSocket transport are unsupported.
+The unreleased M2 candidate adds model-catalog forwarding without catalog
+retention or exchange accounting. WebSocket transport remains unsupported.
+See [Codex desktop HTTP setup](docs/codex-desktop.md); real desktop compatibility
+requires verification after configuration and restart.
 
 Requests are buffered within the configured body limit. Upstream response bytes,
 including SSE, pass through without semantic rewriting.
@@ -89,6 +95,30 @@ attribute forwarding to individual active handlers.
 See [measurement definitions](docs/measurements.md) for availability, units,
 scope, retention and interpretation limits. Synthetic tests establish the stated
 technical behavior; they do not establish usefulness or efficiency.
+
+## Local observation surface (unreleased M2)
+
+The development dashboard at `http://127.0.0.1:8787/` presents existing lifecycle,
+reported usage/coverage, observation integrity, structure/recurrence and recent
+approved outcomes. It polls locally every two seconds. Missing measurements stay
+unavailable; no task interpretation or optimization recommendations are added.
+
+Dashboard history is saved permanently to `~/.inlay/history` by default. Set
+`INLAY_HISTORY_DIR` to keep a dedicated private directory across server upgrades.
+Content-free outcome measurements and per-server session summaries survive
+restarts; nothing is automatically evicted. The dashboard pages through saved
+sessions and outcomes, with project and UTC date filters. `INLAY_PROJECT` is an
+optional explicit label for this server's new sessions; it does not infer which
+client or agent produced an outcome. The legacy `INLAY_HISTORY_MAX_SESSIONS`
+setting does not limit or delete the permanent archive.
+
+Existing approved aggregate history is imported while preserving its original
+file. Older outcome rows that were already discarded cannot be recovered;
+partial saved coverage is shown explicitly. Current counters describe the current
+server process, while earlier counters remain in Saved sessions. Disk errors are
+shown as unavailable history and do not interrupt forwarding.
+See [daily-use setup and persistence boundaries](docs/local-observation.md).
+This surface is development work and is not part of accepted v0.1.0.
 
 ## Privacy and retention
 

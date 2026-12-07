@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 export interface ProxyConfig {
   host: string;
   port: number;
@@ -8,6 +10,9 @@ export interface ProxyConfig {
   recurrenceProbe?: "off" | "exact-item";
   semanticInspection?: "off" | "role-categories";
   timelineMode?: "off" | "content-free";
+  historyDirectory?: string;
+  historyMaxSessions?: number;
+  projectLabel?: string;
 }
 
 function positiveInteger(value: string | undefined, fallback: number, name: string): number {
@@ -80,6 +85,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProxyConfig {
     throw new Error("INLAY_TIMELINE requires INLAY_OBSERVATION=structural.");
   }
 
+  const historyMaxSessions = positiveInteger(env.INLAY_HISTORY_MAX_SESSIONS, 20, "INLAY_HISTORY_MAX_SESSIONS");
+  if (!/^(?:[1-9][0-9]*)$/.test(env.INLAY_HISTORY_MAX_SESSIONS || "20") || historyMaxSessions > 100) {
+    throw new Error("INLAY_HISTORY_MAX_SESSIONS must be an integer from 1 to 100.");
+  }
+
+  const projectLabel = env.INLAY_PROJECT || undefined;
+  if (projectLabel && !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(projectLabel)) throw new Error("INLAY_PROJECT must be a label of 1 to 80 letters, numbers, spaces, dots, underscores or hyphens.");
+
   return {
     host,
     port: positiveInteger(env.INLAY_PORT, 8787, "INLAY_PORT"),
@@ -90,6 +103,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProxyConfig {
     recurrenceProbe: configuredRecurrenceProbe,
     semanticInspection: configuredSemanticInspection,
     timelineMode: configuredTimelineMode,
+    historyDirectory: env.INLAY_HISTORY_DIR || join(homedir(), ".inlay", "history"),
+    projectLabel,
+    historyMaxSessions,
   };
 }
 
