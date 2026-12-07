@@ -1,49 +1,59 @@
 # Changelog
 
-## Unreleased — Local observation surface (M2)
+## v0.3.0 — Observation surface and second agent
 
-- Add a self-hosted loopback dashboard at `/` and `/dashboard`, with sequential
-  local polling and a separate approved-data presentation endpoint.
-- Present existing lifecycle, usage/coverage, integrity, structural, recurrence
-  and recent outcome facts without changing `/metrics` or provider payloads.
-- Organize the dark dashboard by runtime state, usage coverage, recent activity
-  and saved sessions, with contextual definitions and responsive outcome rows.
-- Use the existing project logo, compact measurement layout and filters over
-  bounded recent outcomes and retained sessions. Add allowlisted aggregate JSON
-  and CSV downloads with explicit coverage, selection and stale-state metadata.
-- Add opt-in aggregate-only local session history: five-second checkpoints,
-  normal-close flush, bounded retention and explicit unknown-end/storage states.
-- Keep recent request rows, identifiers, raw workload content, configuration URLs
-  and filesystem paths out of history. No telemetry or optimization is added.
+### Added
 
-- Add fixed `GET /v1/models` pass-through for client discovery, preserving catalog
-  bytes, status and end-to-end headers. Catalog requests are excluded from
-  measurements and history. Document opt-in Codex desktop HTTP configuration.
+- Local loopback dashboard at `/` and `/dashboard`: runtime state, reported usage
+  with coverage, observation integrity, structure and recurrence, recent
+  outcomes and saved sessions. Dark compact layout with route, availability,
+  flag, state, project and date filters, plus aggregate JSON/CSV exports.
+- Permanent content-free history archive (default `~/.inlay/history`, or
+  `INLAY_HISTORY_DIR`). Session summaries and approved outcome rows survive
+  restarts and are never evicted automatically. Legacy history is imported
+  without modifying the original. Optional `INLAY_PROJECT` session label.
+- Opt-in structured Codex trajectory observer (`pnpm observe:codex`) with a
+  separate loopback viewer: turns, tool requests/results, command exit codes,
+  file-change reports, timings and explicit observation gaps. Prompts, code,
+  output bodies and original identifiers are not retained.
+- Claude Code routing: `POST /v1/messages` and `POST /v1/messages/count_tokens`
+  forward to `INLAY_ANTHROPIC_UPSTREAM_BASE_URL` (default
+  `https://api.anthropic.com`) with the query string, body and `anthropic-*`
+  headers unchanged. One Inlay process serves Codex and Claude Code.
+- Messages stream observation: `message_stop` terminal event and numeric usage.
+  `inputTokens` is normalized to the total prompt (input + cache writes + cache
+  reads), matching the Responses meaning; `cacheCreationInputTokens` is
+  reported in `/metrics`.
+- `GET /v1/models` pass-through for client model discovery (Codex desktop).
+- Process-local lifecycle counters in `GET /metrics` (admitted, active,
+  forwarding, finalized). Prepared as v0.1.1; first published here.
 
-No M2 version or publication is declared. Daily-use usefulness is unmeasured.
+### Fixed
 
-## Unreleased — proposed v0.1.1
+- SSE observations are now independent of chunk boundaries for identical
+  supported streams. Prepared as v0.1.1; first published here.
+- Trajectory aggregate totals and dashboard cards now include cancelled and
+  unknown runtime-action outcomes, so the outcome buckets sum to the action count.
 
-- Add process-local lifecycle counters to `GET /metrics`: admitted, active,
-  local forwarding invocations and normally finalized handlers.
-- Add regression coverage for normal, failure, streaming, disconnect and
-  concurrent-handler paths. The complete suite contains 54 tests, including
-  all 46 tests preceding the SSE correction.
-- Correct SSE observation buffering so tested identical supported streams retain
-  the same non-timing observations across chunk partitions. Preserve the frame
-  cap and discard oversized frames through their delimiter before observing
-  later frames.
-- Add permanent differential regressions, including the reproduced 78,140-byte
-  coalesced stream, and exact-limit, unfinished-input and oversized-suffix checks.
-- Add extracted-source archive verification and provider-free startup checks.
-- Document the additive metrics property and its availability/privacy limits.
-  Existing configuration, dependencies and outcome definitions are unchanged.
+### Changed
 
-This is a small instrumentation and release-maintenance update. It introduces
-no optimization mechanism. Cost, latency and token reductions, measured
-developer benefit and generalized reliability have not been established.
-Unexpected observation-exception finalization remains unavailable, and forwarding
-totals cannot identify which active handler forwarded. Publication is pending.
+- Dashboard history is on by default and written to disk. Set
+  `INLAY_HISTORY_DIR` to choose the directory. `INLAY_HISTORY_MAX_SESSIONS` no
+  longer limits retention.
+
+### Verification
+
+- 144 tests and typecheck on Node 22.15.0 for the checkout and the extracted
+  source archive in CI; provider-free CLI startup check.
+- Live checks: Codex desktop routing through `/v1/responses`; Claude Code 2.1.337
+  through `/v1/messages` with its existing login.
+
+### Limits
+
+No optimization mechanism is shipped. Token, cost and latency reductions, task
+correctness and measured developer benefit are not established. Claude Code
+session trajectories are not yet read. HTTP exchanges are not linked to
+trajectory turns. WebSocket transport remains unsupported.
 
 ## Withdrawn designation: v0.2.0
 

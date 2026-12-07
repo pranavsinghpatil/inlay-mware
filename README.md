@@ -19,11 +19,12 @@ coding harness → Inlay → configured upstream
 
 ## Release status
 
-The latest accepted release is [v0.1.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.1.0).
-The lifecycle instrumentation and SSE consistency correction on main are an
-**unreleased v0.1.1 patch
-candidate**. The previous v0.2.0 designation was withdrawn; its tag and artifacts
-remain available only as historical records.
+The latest release is [v0.3.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.3.0):
+a local observation dashboard with permanent content-free history, a structured
+Codex trajectory observer, and Claude Code as a second routed agent. It also
+includes the lifecycle counters and SSE consistency correction prepared as
+v0.1.1, which was never published separately. The v0.2.0 designation was
+withdrawn; its tag and artifacts remain only as historical records.
 
 No optimization mechanism is released. Token, cost and latency reductions,
 generalized reliability and measured developer benefit have not been established.
@@ -34,20 +35,21 @@ generalized reliability and measured developer benefit have not been established
 | --- | --- |
 | `GET /health` | Local server and upstream-configuration status |
 | `GET /metrics` | Process-local measurement snapshot |
-| `GET /`, `GET /dashboard` | Local observation page (unreleased M2) |
-| `GET /dashboard/data` | Approved presentation snapshot (unreleased M2) |
-| `GET /trajectories` | Local redirect to optional trajectory observer (development) |
-| `GET /v1/models` | Unobserved model-catalog pass-through (unreleased M2) |
+| `GET /`, `GET /dashboard` | Local observation page |
+| `GET /dashboard/data` | Approved presentation snapshot |
+| `GET /trajectories` | Local redirect to the optional Codex trajectory observer |
+| `GET /v1/models` | Unobserved model-catalog pass-through |
 | `POST /v1/responses` | Codex HTTP Responses profile |
 | `POST /v1/codex/responses` | Narrow Pi Codex Responses alias |
 | `POST /v1/chat/completions` | Synthetic-tested compatibility route |
-| `POST /v1/messages`, `POST /v1/messages/count_tokens` | Claude Code Anthropic Messages profile (development) |
+| `POST /v1/messages`, `POST /v1/messages/count_tokens` | Claude Code Anthropic Messages profile |
 
 Codex routing was validated for the recorded HTTP Responses profile.
 One Pi 0.86.0 experiment validated the explicitly loaded adapter and alias.
-These results do not establish general Codex, Pi or multi-harness compatibility.
-The unreleased M2 candidate adds model-catalog forwarding without catalog
-retention or exchange accounting. WebSocket transport remains unsupported.
+Claude Code 2.1.337 was live-checked through the Messages route with its
+existing login. These results do not establish general Codex, Pi, Claude Code or
+multi-harness compatibility. Model-catalog forwarding has no catalog retention or
+exchange accounting. WebSocket transport remains unsupported.
 See [Codex desktop HTTP setup](docs/codex-desktop.md); real desktop compatibility
 requires verification after configuration and restart. Claude Code routing
 through `ANTHROPIC_BASE_URL` is described in [Claude Code routing](docs/claude-code.md).
@@ -61,10 +63,10 @@ Requirements: Node `>=22.15.0`, pnpm `10.11.0`, and an authenticated supported
 harness for provider forwarding. Source releases are distributed through GitHub;
 Inlay is not published to npm.
 
-To use the accepted release:
+To use the latest release:
 
 ```powershell
-git clone --branch v0.1.0 --depth 1 https://github.com/pranavsinghpatil/inlay-mware.git
+git clone --branch v0.3.0 --depth 1 https://github.com/pranavsinghpatil/inlay-mware.git
 cd inlay-mware
 pnpm install --frozen-lockfile
 $env:INLAY_UPSTREAM_BASE_URL = 'https://chatgpt.com/backend-api/codex'
@@ -84,12 +86,12 @@ in [.env.example](.env.example).
 
 ## Measurements
 
-The accepted v0.1.0 baseline provides bounded outcome records and optional
+Inlay provides bounded outcome records and optional
 structural Responses observation, including approved request aggregates,
 transport timing, terminal-event observation and provider-declared numeric usage.
 Exact-item recurrence is separately opt-in and does not establish redundancy.
 
-The unreleased patch candidate adds `exchangeLifecycle` to `GET /metrics`:
+`GET /metrics` also reports `exchangeLifecycle`:
 cumulative admitted handlers, currently active handlers, cumulative local fetch
 invocations and normal callback finalizations. It can distinguish a pending
 supported handler from an empty outcome store in the tested paths. It does not
@@ -99,7 +101,7 @@ See [measurement definitions](docs/measurements.md) for availability, units,
 scope, retention and interpretation limits. Synthetic tests establish the stated
 technical behavior; they do not establish usefulness or efficiency.
 
-## Local observation surface (unreleased M2)
+## Local observation surface
 
 The development dashboard at `http://127.0.0.1:8787/` presents existing lifecycle,
 reported usage/coverage, observation integrity, structure/recurrence and recent
@@ -121,7 +123,6 @@ partial saved coverage is shown explicitly. Current counters describe the curren
 server process, while earlier counters remain in Saved sessions. Disk errors are
 shown as unavailable history and do not interrupt forwarding.
 See [daily-use setup and persistence boundaries](docs/local-observation.md).
-This surface is development work and is not part of accepted v0.1.0.
 
 ## Privacy and retention
 
@@ -130,7 +131,8 @@ transient and bounded. The existing metrics window retains up to 100 records
 containing generated identifiers, timestamps, fixed route/category fields,
 approved aggregate structure and numeric usage when observed.
 
-The proposed lifecycle counters add fixed aggregate state without per-request
+Dashboard history is written to disk by default (`~/.inlay/history`); it holds
+only validated content-free summaries and outcome rows. The lifecycle counters add fixed aggregate state without per-request
 lifecycle records. Metrics remain local and must not be exposed publicly.
 Explicit Pi research adapters may write bounded local metadata spools; they are
 not loaded automatically.
@@ -166,6 +168,6 @@ CI verifies the checkout and an extracted source archive on Node 22.15.0.
 verification and upgrade considerations. Passing technical checks does not
 authorize publication or establish a product milestone.
 
-## Structured agent trajectories (development)
+## Structured agent trajectories
 
 The opt-in local Codex record reader adds turn links, tool requests/results, command exit codes, file-change reports, timings and explicit gaps. Its separate loopback viewer runs alongside the exchange dashboard. See [setup, retention and measurement boundaries](docs/agent-trajectories.md). These runtime reports do not establish independently verified task success or semantic tool quality.
