@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Exercise the shipped CLI without credentials or a provider connection.
 const reservation = createServer();
@@ -11,7 +14,9 @@ const { port } = reservation.address();
 await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (key.startsWith("INLAY_")) delete env[key];
-Object.assign(env, { INLAY_HOST: "127.0.0.1", INLAY_PORT: String(port), INLAY_OBSERVATION: "off" });
+// History is on by default; keep the smoke run out of the user's home archive.
+const historyDirectory = await mkdtemp(join(tmpdir(), "inlay-smoke-history-"));
+Object.assign(env, { INLAY_HOST: "127.0.0.1", INLAY_PORT: String(port), INLAY_OBSERVATION: "off", INLAY_HISTORY_DIR: historyDirectory });
 const child = spawn(process.execPath, ["--experimental-strip-types", "src/server.ts"], {
   cwd: process.cwd(), env, stdio: "ignore", windowsHide: true,
 });
@@ -44,7 +49,7 @@ try {
   const view = await read("/dashboard/data");
   assert.equal(view.value.current.totals.outcomes, 0);
   assert.equal(view.value.current.totals.usage.inputTokens.sum, null);
-  assert.equal(view.value.history.status, "off");
+  assert.equal(view.value.history.status, "ready");
   const idle = await read("/metrics");
   assert.equal(idle.status, 200);
   assert.equal(idle.value.totalRequests, 0);
@@ -66,5 +71,6 @@ try {
 } finally {
   child.kill();
   await closed;
+  await rm(historyDirectory, { recursive: true, force: true });
 }
 console.log(JSON.stringify({ releaseStartup: "PASS", observation: "off", providerRequests: 0 }));
