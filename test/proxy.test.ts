@@ -168,6 +168,10 @@ test("marks malformed exact-item recurrence input incomplete without retaining i
 });
 
 test("forwards an OpenAI-compatible streaming response without transforming it", async () => {
+  // The upstream sends later events only after the client has read the first one, so the
+  // incremental-delivery check does not depend on timer spacing on a slow runner.
+  let firstChunkRead!: () => void;
+  const clientReadFirstChunk = new Promise<void>((resolve) => { firstChunkRead = resolve; });
   const upstream = createServer(async (request, response) => {
     assert.equal(request.url, "/v1/chat/completions");
     assert.equal(request.headers["x-inlay-request-id"]?.length, 36);
@@ -184,8 +188,9 @@ test("forwards an OpenAI-compatible streaming response without transforming it",
     });
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     response.write('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"list_files","arguments":"{\\\"path\\\":\\\"."}}]}}]}\n\n');
-    setTimeout(() => response.write('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\\"}"}}]}}]}\n\n'), 25);
-    setTimeout(() => response.end('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}\n\ndata: [DONE]\n\n'), 50);
+    await clientReadFirstChunk;
+    response.write('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\\"}"}}]}}]}\n\n');
+    setTimeout(() => response.end('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}\n\ndata: [DONE]\n\n'), 25);
   });
   const upstreamPort = await listen(upstream);
   const metrics = new MetricsStore();
@@ -217,6 +222,7 @@ test("forwards an OpenAI-compatible streaming response without transforming it",
     const reader = response.body?.getReader();
     assert.ok(reader);
     const first = await reader.read();
+    firstChunkRead();
     assert.equal(new TextDecoder().decode(first.value), 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"list_files","arguments":"{\\\"path\\\":\\\"."}}]}}]}\n\n');
     const remaining: Uint8Array[] = [];
     for (;;) {
