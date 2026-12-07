@@ -1,7 +1,7 @@
 # Release policy
 
 Inlay distributes source releases through GitHub. `private: true` prevents npm
-publication. The latest accepted release is v0.1.0.
+publication. The latest release is v0.3.0.
 
 ## Version approval
 
@@ -10,8 +10,10 @@ updates remain within the 0.1.x line. A minor-version increase requires an
 explicitly approved product milestone with evidence proportionate to its claim.
 Test counts and technical correctness alone do not establish that milestone.
 
-The lifecycle instrumentation and SSE observation correction are proposed as
-**v0.1.1**, pending release approval. It does not add an optimization or establish measured developer benefit.
+v0.3.0 was approved as a minor release: it adds the local observation surface,
+permanent history, the Codex trajectory observer and Claude Code routing. It
+also contains the lifecycle counters and SSE correction prepared as v0.1.1,
+which was never published separately. It adds no optimization mechanism.
 
 The previously published v0.2.0 designation has been withdrawn. Its tag and
 artifact bytes are retained as historical records, and its release entry is
@@ -42,8 +44,7 @@ Use Node `>=22.15.0` and pnpm `10.11.0`. CI checks Node `22.15.0` on Linux.
 The source distribution includes the lockfile and requires development
 dependencies for its source execution and verification tools.
 
-The accepted v0.1.0 release has no separately attached verification assets.
-Install from its tag using the [README instructions](../README.md). For future
+v0.1.0 has no separately attached verification assets. Install it from its tag using the [README instructions](../README.md). For future
 approved releases with attached source archives, verify the supplied
 `SHA256SUMS`, extract the archive and run:
 
