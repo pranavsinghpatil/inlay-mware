@@ -52,7 +52,7 @@ export interface ObservationTotals {
 }
 
 export interface ApprovedRecent {
-  route: "/v1/chat/completions" | "/v1/responses" | "/v1/codex/responses" | "other";
+  route: (typeof ROUTES)[number] | "other";
   durationMs: number | null;
   requestBytes: number | null;
   responseBytes: number | null;
@@ -85,7 +85,7 @@ const USAGE_FIELDS: readonly UsageField[] = ["inputTokens", "outputTokens", "tot
 const TRANSPORT_FLAGS: readonly TransportFlag[] = [
   "completed", "cancelled", "terminalEventObserved", "responseObservationIncomplete", "cancelledAfterTerminalEvent",
 ];
-const ROUTES = ["/v1/chat/completions", "/v1/responses", "/v1/codex/responses"] as const;
+const ROUTES = ["/v1/chat/completions", "/v1/responses", "/v1/codex/responses", "/v1/messages", "/v1/messages/count_tokens"] as const;
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const validNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;

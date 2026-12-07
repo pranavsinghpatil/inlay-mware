@@ -41,6 +41,7 @@ generalized reliability and measured developer benefit have not been established
 | `POST /v1/responses` | Codex HTTP Responses profile |
 | `POST /v1/codex/responses` | Narrow Pi Codex Responses alias |
 | `POST /v1/chat/completions` | Synthetic-tested compatibility route |
+| `POST /v1/messages`, `POST /v1/messages/count_tokens` | Claude Code Anthropic Messages profile (development) |
 
 Codex routing was validated for the recorded HTTP Responses profile.
 One Pi 0.86.0 experiment validated the explicitly loaded adapter and alias.
@@ -48,7 +49,8 @@ These results do not establish general Codex, Pi or multi-harness compatibility.
 The unreleased M2 candidate adds model-catalog forwarding without catalog
 retention or exchange accounting. WebSocket transport remains unsupported.
 See [Codex desktop HTTP setup](docs/codex-desktop.md); real desktop compatibility
-requires verification after configuration and restart.
+requires verification after configuration and restart. Claude Code routing
+through `ANTHROPIC_BASE_URL` is described in [Claude Code routing](docs/claude-code.md).
 
 Requests are buffered within the configured body limit. Upstream response bytes,
 including SSE, pass through without semantic rewriting.

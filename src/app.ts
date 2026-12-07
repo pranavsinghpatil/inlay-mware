@@ -15,14 +15,21 @@ import {
   type ResponseStreamObservation,
 } from "./observation.ts";
 
-type SupportedUpstreamPath = "chat/completions" | "responses";
-type IncomingRoute = "/v1/chat/completions" | "/v1/responses" | "/v1/codex/responses";
+type SupportedUpstreamPath = "chat/completions" | "responses" | "messages" | "messages/count_tokens";
+type IncomingRoute = "/v1/chat/completions" | "/v1/responses" | "/v1/codex/responses" | "/v1/messages" | "/v1/messages/count_tokens";
+
+/** Anthropic Messages routes keep their query string (Claude Code sends ?beta=true). */
+function messagesRoute(url: string | undefined): "/v1/messages" | "/v1/messages/count_tokens" | undefined {
+  const path = (url ?? "").split("?", 1)[0];
+  return path === "/v1/messages" || path === "/v1/messages/count_tokens" ? path : undefined;
+}
 
 function isSupportedExchange(request: IncomingMessage): boolean {
   return request.method === "POST" && (
     request.url === "/v1/chat/completions"
     || request.url === "/v1/responses"
     || request.url === "/v1/codex/responses"
+    || messagesRoute(request.url) !== undefined
   );
 }
 
@@ -160,7 +167,8 @@ async function forwardModelRequest(
   incomingRoute: IncomingRoute,
   recurrenceTracker?: ExactItemRecurrenceTracker,
 ): Promise<void> {
-  if (!config.upstreamBaseUrl) {
+  const anthropic = upstreamPath === "messages" || upstreamPath === "messages/count_tokens";
+  if (!anthropic && !config.upstreamBaseUrl) {
     sendJson(response, 503, {
       error: {
         code: "inlay_upstream_not_configured",
@@ -183,6 +191,8 @@ async function forwardModelRequest(
     return;
   }
 
+  // Messages traffic gets stream/usage observation only; request structure is Responses-specific.
+  const observeStream = config.observationMode === "structural" && (upstreamPath === "responses" || upstreamPath === "messages");
   const observe = config.observationMode === "structural" && upstreamPath === "responses";
   const observeTimeline = observe && config.timelineMode === "content-free";
   const observationSequence = observe ? metrics.nextObservationSequence() : undefined;
@@ -215,12 +225,22 @@ async function forwardModelRequest(
 
   let upstreamStatus: number | undefined;
   let timeToUpstreamHeadersMs: number | undefined;
-  const responseObserver = observe ? new ResponsesStreamObserver() : undefined;
+  const responseObserver = observeStream ? new ResponsesStreamObserver(anthropic ? "messages" : "responses") : undefined;
   try {
-    const upstreamUrl = new URL(upstreamPath, `${config.upstreamBaseUrl.href.replace(/\/$/, "")}/`);
+    let upstreamUrl: URL;
+    const headers = forwardHeaders(request.headers, body.requestId);
+    if (anthropic) {
+      upstreamUrl = new URL(`v1/${upstreamPath}`, `${(config.anthropicUpstreamBaseUrl ?? new URL("https://api.anthropic.com")).href.replace(/\/$/, "")}/`);
+      const queryStart = (request.url ?? "").indexOf("?");
+      upstreamUrl.search = queryStart >= 0 ? request.url!.slice(queryStart) : "";
+      // fetch decodes compressed bodies but keeps content-encoding; request identity bytes instead.
+      headers.set("accept-encoding", "identity");
+    } else {
+      upstreamUrl = new URL(upstreamPath, `${config.upstreamBaseUrl!.href.replace(/\/$/, "")}/`);
+    }
     const upstream = await invokeUpstreamFetch(lifecycle, fetch, upstreamUrl, {
       method: "POST",
-      headers: forwardHeaders(request.headers, body.requestId),
+      headers,
       body: new Uint8Array(body.bytes),
       signal: abortController.signal,
     });
@@ -228,6 +248,11 @@ async function forwardModelRequest(
     upstreamStatus = upstream.status;
 
     copyResponseHeaders(upstream.headers, response);
+    if (anthropic && upstream.headers.has("content-encoding")) {
+      // fetch has already decoded this body, so the original encoding and length no longer apply.
+      response.removeHeader("content-encoding");
+      response.removeHeader("content-length");
+    }
     response.setHeader("x-inlay-request-id", body.requestId);
     response.writeHead(upstream.status, upstream.statusText);
 
@@ -269,7 +294,7 @@ async function forwardModelRequest(
       ...(observeTimeline ? {
         timeline: contentFreeTimeline(requestStartedAtMs, timeToUpstreamHeadersMs, stream),
       } : {}),
-      ...(observe ? {
+      ...(observeStream ? {
         completed: true,
         cancelled: false,
         terminalEventObserved: stream?.terminalEventObserved,
@@ -300,7 +325,7 @@ async function forwardModelRequest(
       ...(observeTimeline ? {
         timeline: contentFreeTimeline(requestStartedAtMs, timeToUpstreamHeadersMs, stream),
       } : {}),
-      ...(observe ? {
+      ...(observeStream ? {
         completed: false,
         cancelled: clientDisconnected,
         terminalEventObserved: stream?.terminalEventObserved,
@@ -371,7 +396,12 @@ export function createInlayServer(config: ProxyConfig, metrics = new MetricsStor
       await forwardModelRequest(config, metrics, exchangeLifecycle, request, response, "responses", "/v1/codex/responses", recurrenceTracker);
       return;
     }
-    sendJson(response, 404, { error: { code: "inlay_route_not_found", message: "Supported routes: GET /health, GET /metrics, GET /v1/models, POST /v1/chat/completions, POST /v1/responses, POST /v1/codex/responses." } });
+    const messages = request.method === "POST" ? messagesRoute(request.url) : undefined;
+    if (messages) {
+      await forwardModelRequest(config, metrics, exchangeLifecycle, request, response, messages === "/v1/messages" ? "messages" : "messages/count_tokens", messages);
+      return;
+    }
+    sendJson(response, 404, { error: { code: "inlay_route_not_found", message: "Supported routes: GET /health, GET /metrics, GET /v1/models, POST /v1/chat/completions, POST /v1/responses, POST /v1/codex/responses, POST /v1/messages, POST /v1/messages/count_tokens." } });
   }
 
   const server = createServer((request, response) => {

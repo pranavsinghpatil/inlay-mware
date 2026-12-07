@@ -4,6 +4,8 @@ export interface ProxyConfig {
   host: string;
   port: number;
   upstreamBaseUrl?: URL;
+  /** Upstream for Anthropic Messages traffic (Claude Code). */
+  anthropicUpstreamBaseUrl?: URL;
   maxBodyBytes: number;
   upstreamTimeoutMs: number;
   observationMode: "off" | "structural";
@@ -71,6 +73,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProxyConfig {
     }
   }
 
+  const anthropicUpstreamBaseUrl = new URL(env.INLAY_ANTHROPIC_UPSTREAM_BASE_URL || "https://api.anthropic.com");
+  if (anthropicUpstreamBaseUrl.protocol !== "https:" && anthropicUpstreamBaseUrl.protocol !== "http:") {
+    throw new Error("INLAY_ANTHROPIC_UPSTREAM_BASE_URL must use http or https.");
+  }
+
   const configuredObservationMode = observationMode(env.INLAY_OBSERVATION);
   const configuredRecurrenceProbe = recurrenceProbe(env.INLAY_RECURRENCE_PROBE);
   const configuredSemanticInspection = semanticInspection(env.INLAY_SEMANTIC_INSPECTION);
@@ -97,6 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ProxyConfig {
     host,
     port: positiveInteger(env.INLAY_PORT, 8787, "INLAY_PORT"),
     upstreamBaseUrl,
+    anthropicUpstreamBaseUrl,
     maxBodyBytes: positiveInteger(env.INLAY_MAX_BODY_BYTES, 10 * 1024 * 1024, "INLAY_MAX_BODY_BYTES"),
     upstreamTimeoutMs: positiveInteger(env.INLAY_UPSTREAM_TIMEOUT_MS, 120_000, "INLAY_UPSTREAM_TIMEOUT_MS"),
     observationMode: configuredObservationMode,
