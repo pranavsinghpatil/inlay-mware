@@ -210,3 +210,56 @@ test("event frame size boundary accepts 65536 characters and discards 65537", ()
     assert.equal(whole.responseBytes, stream.length, `${label} byte count`);
   }
 });
+
+function completedFrame(response: Record<string, unknown>, eventLine = true) {
+  const data = JSON.stringify({ type: "response.completed", sequence_number: 412, response });
+  return Buffer.from(`${eventLine ? "event: response.completed\n" : ""}data: ${data}\n\n`);
+}
+
+const largeOutput = [
+  { type: "message", content: [{ type: "output_text", text: `PRIVATE_OUTPUT_MARKER ${"y".repeat(150_000)} "usage":{"input_tokens":1}` }] },
+];
+const realisticUsage = { input_tokens: 101_234, input_tokens_details: { cached_tokens: 98_000 }, output_tokens: 512, output_tokens_details: { reasoning_tokens: 300 }, total_tokens: 101_746 };
+
+test("oversized response.completed still yields terminal status and usage from its bounded tail", () => {
+  const frame = completedFrame({ id: "resp_x", status: "completed", output: largeOutput, tools: [{ type: "function", name: "shell" }], usage: realisticUsage, user: null, metadata: {} });
+  assert.ok(frame.length > 150_000);
+  const whole = observe([Buffer.from('event: response.created\ndata: {"type":"response.created"}\n\n'), frame]);
+  assert.equal(whole.terminalEventObserved, true);
+  assert.deepEqual(whole.usage, { inputTokens: 101_234, outputTokens: 512, totalTokens: 101_746, cachedInputTokens: 98_000 });
+  assert.equal(whole.responseObservationIncomplete, false);
+  assert.equal(JSON.stringify(whole).includes("PRIVATE_OUTPUT_MARKER"), false);
+
+  const bytes = Buffer.concat([Buffer.from('event: response.created\ndata: {"type":"response.created"}\n\n'), frame]);
+  const offsets = [1, 70, 65_536, 65_600, 120_000, bytes.length - 300, bytes.length - 2, bytes.length - 1];
+  assert.deepEqual(withoutTiming(observe(cutsAt(bytes, offsets))), withoutTiming(whole));
+  assert.deepEqual(withoutTiming(observe([...bytes].map((byte) => Buffer.from([byte])))), withoutTiming(whole));
+});
+
+test("oversized response.completed is recognized from its data type without an event line", () => {
+  const result = observe([completedFrame({ output: largeOutput, usage: realisticUsage }, false)]);
+  assert.equal(result.terminalEventObserved, true);
+  assert.equal(result.usage?.inputTokens, 101_234);
+  assert.equal(result.responseObservationIncomplete, false);
+});
+
+test("oversized non-terminal events and unrecoverable usage stay observation-incomplete", () => {
+  const nonTerminal = Buffer.from(`event: response.output_item.done\ndata: ${JSON.stringify({ type: "response.output_item.done", item: largeOutput[0], usage: realisticUsage })}\n\n`);
+  const a = observe([nonTerminal]);
+  assert.equal(a.terminalEventObserved, false);
+  assert.equal(a.usage, undefined);
+  assert.equal(a.responseObservationIncomplete, true);
+
+  // Usage further than the bounded tail from the end of the event is not searched for.
+  const farUsage = completedFrame({ usage: realisticUsage, output: largeOutput });
+  const b = observe([farUsage]);
+  assert.equal(b.terminalEventObserved, false);
+  assert.equal(b.usage, undefined);
+  assert.equal(b.responseObservationIncomplete, true);
+
+  // A mismatched event line and data type is not trusted.
+  const mismatched = Buffer.from(`event: response.completed\ndata: ${JSON.stringify({ type: "response.output_item.done", output: largeOutput, usage: realisticUsage })}\n\n`);
+  const c = observe([mismatched]);
+  assert.equal(c.usage, undefined);
+  assert.equal(c.responseObservationIncomplete, true);
+});
