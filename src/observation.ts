@@ -3,6 +3,10 @@ import { createHmac, randomBytes } from "node:crypto";
 import { zstdDecompressSync } from "node:zlib";
 
 const MAX_SSE_EVENT_CHARS = 64 * 1024;
+// Oversized Responses terminal events repeat the whole response; usage sits near the end.
+// Only a bounded head (event type) and tail (usage object) are held, in memory, while discarding.
+const OVERSIZED_EVENT_HEAD_CHARS = 512;
+const OVERSIZED_EVENT_TAIL_CHARS = 8 * 1024;
 export const MAX_ZSTD_OBSERVATION_BYTES = 1024 * 1024;
 export const MAX_EXACT_ITEM_RECURRENCE_BYTES = 1024 * 1024;
 const MAX_EXACT_ITEM_GROUPS = 512;
@@ -437,6 +441,9 @@ export class ResponsesStreamObserver {
   #pending = "";
   #delimiterTail = "";
   #discardingOversizedEvent = false;
+  #oversizedHead = "";
+  #oversizedTail = "";
+  #incompleteBeforeOversized = false;
   #responseBytes = 0;
   #timeToFirstResponseBodyByteMs: number | undefined;
   #timeToTerminalEventMs: number | undefined;
@@ -459,19 +466,32 @@ export class ResponsesStreamObserver {
 
       if (!this.#discardingOversizedEvent) {
         if (this.#pending.length === MAX_SSE_EVENT_CHARS) {
-          this.#responseObservationIncomplete = true;
-          this.#pending = "";
           this.#discardingOversizedEvent = true;
+          this.#incompleteBeforeOversized = this.#responseObservationIncomplete;
+          this.#responseObservationIncomplete = true;
+          this.#oversizedHead = this.#pending.slice(0, OVERSIZED_EVENT_HEAD_CHARS);
+          this.#oversizedTail = this.#pending.slice(-OVERSIZED_EVENT_TAIL_CHARS) + character;
+          this.#pending = "";
         } else {
           this.#pending += character;
+        }
+      } else {
+        this.#oversizedTail += character;
+        if (this.#oversizedTail.length > 2 * OVERSIZED_EVENT_TAIL_CHARS) {
+          this.#oversizedTail = this.#oversizedTail.slice(-OVERSIZED_EVENT_TAIL_CHARS);
         }
       }
 
       if (delimiter) {
         if (!this.#discardingOversizedEvent) {
           this.#observeEvent(this.#pending.slice(0, -delimiter[0].length), elapsedMs);
+        } else if (this.#observeOversizedTerminalEvent(this.#oversizedTail.slice(0, -delimiter[0].length), elapsedMs)) {
+          // Recovered in full: the oversized frame no longer counts as an observation gap.
+          this.#responseObservationIncomplete = this.#incompleteBeforeOversized;
         }
         this.#pending = "";
+        this.#oversizedHead = "";
+        this.#oversizedTail = "";
         this.#delimiterTail = "";
         this.#discardingOversizedEvent = false;
       }
@@ -496,6 +516,8 @@ export class ResponsesStreamObserver {
       this.#responseObservationIncomplete = true;
     }
     this.#pending = "";
+    this.#oversizedHead = "";
+    this.#oversizedTail = "";
     this.#delimiterTail = "";
     this.#discardingOversizedEvent = false;
   }
@@ -530,5 +552,42 @@ export class ResponsesStreamObserver {
     } catch {
       // Non-JSON SSE data and malformed provider events are ignored.
     }
+  }
+
+  /**
+   * Recovers terminal status and numeric usage from an oversized Responses `response.completed`
+   * event using only its bounded head and tail. Returns false (observation incomplete) for any
+   * other oversized event or when the usage object cannot be recovered.
+   */
+  #observeOversizedTerminalEvent(tail: string, elapsedMs: number): boolean {
+    if (this.#protocol !== "responses") return false;
+    const head = this.#oversizedHead;
+    const eventLine = /^event:[ \t]*([^\r\n]*)/m.exec(head)?.[1]?.trim();
+    const dataType = /^data:[ \t]*\{"type":[ \t]*"([a-z._]+)"/m.exec(head)?.[1];
+    if ((eventLine ?? dataType) !== "response.completed" || (dataType !== undefined && dataType !== "response.completed")) return false;
+
+    // JSON escapes quotes inside strings, so an unescaped `"usage":{` is a real key.
+    const start = tail.lastIndexOf('"usage":{');
+    if (start === -1) return false;
+    const open = start + '"usage":'.length;
+    let depth = 0;
+    let end = -1;
+    for (let index = open; index < tail.length; index += 1) {
+      const character = tail[index];
+      if (character === "{") depth += 1;
+      else if (character === "}" && --depth === 0) { end = index + 1; break; }
+    }
+    if (end === -1) return false;
+    let usage: ProviderUsage | undefined;
+    try {
+      usage = extractUsage({ usage: JSON.parse(tail.slice(open, end)) });
+    } catch {
+      return false;
+    }
+    if (!usage) return false;
+    this.#terminalEventObserved = true;
+    this.#timeToTerminalEventMs ??= elapsedMs;
+    this.#usage = { ...this.#usage, ...usage };
+    return true;
   }
 }
