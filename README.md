@@ -52,7 +52,7 @@ multi-harness compatibility. Model-catalog forwarding has no catalog retention o
 exchange accounting. WebSocket transport remains unsupported.
 See [Codex desktop HTTP setup](docs/codex-desktop.md); real desktop compatibility
 requires verification after configuration and restart. Claude Code routing
-through `ANTHROPIC_BASE_URL` is described in [Claude Code routing](docs/claude-code.md).
+through `ANTHROPIC_BASE_URL` is described in [Claude Code routing](docs/claude-code.md). macOS installation without cloning is described in [macOS installation](docs/macos.md).
 
 Requests are buffered within the configured body limit. Upstream response bytes,
 including SSE, pass through without semantic rewriting.
