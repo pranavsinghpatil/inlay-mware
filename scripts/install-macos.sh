@@ -20,8 +20,9 @@ fail() { printf '%s\n' "inlay: error: $*" >&2; exit 1; }
 
 if [ "${1:-}" = "--uninstall" ]; then
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  rm -f "$PLIST"
-  say "service removed. History in $HOME_DIR/history is kept."
+  launchctl bootout "$DOMAIN/dev.inlay.sync" 2>/dev/null || true
+  rm -f "$PLIST" "$HOME/Library/LaunchAgents/dev.inlay.sync.plist"
+  say "service and sync removed. History in $HOME_DIR/history is kept."
   say "Restore agent settings from the .inlay-backup files next to ~/.codex/config.toml and ~/.claude/settings.json if needed."
   exit 0
 fi
@@ -47,6 +48,7 @@ TARGET="$APP_DIR/$STAMP"
 mkdir -p "$TARGET" "$HOME_DIR/history" "$HOME_DIR/logs"
 cp -R "$SRC/src" "$SRC/package.json" "$TARGET/"
 [ -d "$SRC/assets" ] && cp -R "$SRC/assets" "$TARGET/"
+if [ -d "$SRC/scripts/token-profile" ]; then mkdir -p "$TARGET/scripts" && cp -R "$SRC/scripts/token-profile" "$TARGET/scripts/"; fi
 ln -sfn "$TARGET" "$APP_DIR/current"
 say "installed to $TARGET"
 
@@ -128,6 +130,55 @@ if (before) fs.writeFileSync(file + ".inlay-backup", before);
 fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n");
 console.log("inlay: Claude Code now routes through Inlay (" + file + ")");
 EOF
+fi
+
+# 4. Optional content-free sync to Google Drive (or INLAY_SYNC_DIR): hourly copy of the
+#    history archive and a daily counts-only profile of past Codex sessions. No raw logs are copied.
+SYNC_LABEL="dev.inlay.sync"
+SYNC_PLIST="$HOME/Library/LaunchAgents/$SYNC_LABEL.plist"
+SYNC_ROOT="${INLAY_SYNC_DIR:-}"
+if [ -z "$SYNC_ROOT" ]; then
+  for d in "$HOME"/Library/CloudStorage/GoogleDrive-*/"My Drive"; do [ -d "$d" ] && SYNC_ROOT="$d/Inlay" && break; done
+fi
+if [ "${INLAY_SKIP_SYNC:-}" = "1" ] || [ -z "$SYNC_ROOT" ]; then
+  say "sync skipped (no Google Drive folder found; set INLAY_SYNC_DIR to choose one)"
+else
+  DEST="$SYNC_ROOT/${INLAY_MACHINE:-mac}"
+  cat > "$HOME_DIR/sync.sh" <<EOF
+#!/bin/sh
+# Inlay content-free sync. Written by install-macos.sh.
+set -u
+DEST="$DEST"
+mkdir -p "\$DEST/history" "\$DEST/profiles" || exit 1
+rsync -a --exclude '*.lock' "$HOME_DIR/history/" "\$DEST/history/"
+STAMP="$HOME_DIR/.profile-stamp"
+if [ -d "$HOME/.codex/sessions" ] && { [ ! -f "\$STAMP" ] || [ \$(( \$(date +%s) - \$(stat -f %m "\$STAMP") )) -gt 86400 ]; }; then
+  for p in codex-sessions codex-reread; do
+    "$NODE" --max-old-space-size=4096 "$APP_DIR/current/scripts/token-profile/\$p.mjs" "$HOME/.codex/sessions" > "$HOME_DIR/\$p.json.tmp" \\
+      && mv "$HOME_DIR/\$p.json.tmp" "\$DEST/profiles/\$p.json"
+  done
+  touch "\$STAMP"
+fi
+date -u +%Y-%m-%dT%H:%M:%SZ > "\$DEST/last-sync.txt"
+EOF
+  chmod +x "$HOME_DIR/sync.sh"
+  rm -f "$HOME_DIR/.profile-stamp"
+  cat > "$SYNC_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$SYNC_LABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>$HOME_DIR/sync.sh</string></array>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>StandardOutPath</key><string>$HOME_DIR/logs/sync.log</string>
+  <key>StandardErrorPath</key><string>$HOME_DIR/logs/sync.log</string>
+</dict></plist>
+EOF
+  say "first sync to $DEST (profiling past Codex sessions may take a minute)"
+  if /bin/sh "$HOME_DIR/sync.sh"; then say "first sync done"; else say "first sync failed; see output above"; fi
+  launchctl bootout "$DOMAIN/$SYNC_LABEL" 2>/dev/null || true
+  launchctl bootstrap "$DOMAIN" "$SYNC_PLIST" || say "could not schedule hourly sync"
+  say "hourly sync scheduled"
 fi
 
 say "done. New Codex and Claude Code sessions are observed; already-open sessions are not."

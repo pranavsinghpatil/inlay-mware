@@ -21,6 +21,13 @@ The installer:
    previous file as `<file>.inlay-backup`. Set `INLAY_SKIP_CODEX=1` or
    `INLAY_SKIP_CLAUDE=1` to leave either untouched.
 
+4. If a Google Drive folder is present (`~/Library/CloudStorage/GoogleDrive-*/My Drive`)
+   or `INLAY_SYNC_DIR` is set, schedules an hourly content-free sync to
+   `<folder>/Inlay/mac` (`INLAY_MACHINE` changes the label): a copy of the history
+   archive (lock files excluded) and, once a day, the counts-only output of
+   `scripts/token-profile/` over `~/.codex/sessions`. Raw session logs are never
+   copied. `INLAY_SKIP_SYNC=1` disables it; output goes to `~/.inlay/logs/sync.log`.
+
 Running the installer again updates Inlay to the latest snapshot.
 
 While routed, Codex and Claude Code cannot reach their providers if Inlay is not
