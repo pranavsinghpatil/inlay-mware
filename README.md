@@ -24,10 +24,25 @@ a local observation dashboard with permanent content-free history, a structured
 Codex trajectory observer, and Claude Code as a second routed agent. It also
 includes the lifecycle counters and SSE consistency correction prepared as
 v0.1.1, which was never published separately. The v0.2.0 designation was
-withdrawn; its tag and artifacts remain only as historical records.
+withdrawn and its release removed.
 
 No optimization mechanism is released. Token, cost and latency reductions,
 generalized reliability and measured developer benefit have not been established.
+
+## Status and findings
+
+Inlay is complete and maintained as-is: a content-free measurement proxy for
+Codex and Claude Code on Windows and macOS. Context optimization is
+deliberately not being built.
+
+Measured on two machines (16–22 Dec 2026, 534 requests), 92.9% of Codex input
+tokens and 94.6% of Claude Code input tokens were served from the provider's
+prompt cache. When most re-sent context is already discounted, trimming
+history mostly removes cheap tokens, and changing early context invalidates
+the cache. These measurements are consistent with independent studies published
+in November 2026. The full write-up covers what was measured and corrected,
+what was ruled out and why, and the open question about subscription quota:
+[docs/findings-2026-12.md](docs/findings-2026-12.md).
 
 ## Supported interfaces
 
