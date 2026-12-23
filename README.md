@@ -9,40 +9,53 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License" /></a>
 </p>
 
-Inlay is a loopback HTTP middleware for observing supported coding-agent
-provider exchanges. It forwards request and response payloads without rewriting
-them and derives bounded transport and structural measurements.
+**Inlay is a small local proxy that measures what coding agents send to their
+models, without storing any of it.** Point Codex or Claude Code at Inlay, use
+them normally, and Inlay records sizes, token usage, cached tokens and timing
+for every model request. It never stores prompts, code, tool output or responses.
 
 ```text
-coding harness → Inlay → configured upstream
+Codex / Claude Code → Inlay (127.0.0.1:8787, measures only) → OpenAI / Anthropic
 ```
 
-## Release status
+## What it found
 
-The latest release is [v0.3.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.3.0):
-a local observation dashboard with permanent content-free history, a structured
-Codex trajectory observer, and Claude Code as a second routed agent. It also
-includes the lifecycle counters and SSE consistency correction prepared as
-v0.1.1, which was never published separately. The v0.2.0 designation was
-withdrawn and its release removed.
+Measured on two machines (16–22 Dec 2026, 534 requests), **92.9% of Codex
+input tokens and 94.6% of Claude Code input tokens were served from the
+provider's prompt cache.** Each agent step re-sends the whole conversation,
+but almost all of it is already discounted. Trimming history mostly removes
+cheap tokens, and changing early context breaks the cache. Independent
+studies published in November 2026 reached consistent results.
 
-No optimization mechanism is released. Token, cost and latency reductions,
-generalized reliability and measured developer benefit have not been established.
+**Read the write-up:** [docs/findings-2026-12.md](docs/findings-2026-12.md).
+It covers what was measured, a corrected estimate, what was ruled out and why,
+and the open question about subscription quota.
 
-## Status and findings
+## Status
 
-Inlay is complete and maintained as-is: a content-free measurement proxy for
+**Complete and maintained as-is.** Inlay is a working measurement tool for
 Codex and Claude Code on Windows and macOS. Context optimization is
-deliberately not being built.
+deliberately not being built, and no token, cost or latency reduction is
+claimed. Latest release: [v0.3.0](https://github.com/pranavsinghpatil/inlay-mware/releases/tag/v0.3.0).
 
-Measured on two machines (16–22 Dec 2026, 534 requests), 92.9% of Codex input
-tokens and 94.6% of Claude Code input tokens were served from the provider's
-prompt cache. When most re-sent context is already discounted, trimming
-history mostly removes cheap tokens, and changing early context invalidates
-the cache. These measurements are consistent with independent studies published
-in November 2026. The full write-up covers what was measured and corrected,
-what was ruled out and why, and the open question about subscription quota:
-[docs/findings-2026-12.md](docs/findings-2026-12.md).
+## Quick start
+
+- **macOS** (no clone needed): `curl -fsSL https://raw.githubusercontent.com/pranavsinghpatil/inlay-mware/main/scripts/install-macos.sh | sh`
+  ([details](docs/macos.md))
+- **Windows / from source**: see [Installation and configuration](#installation-and-configuration).
+- **Claude Code**: set `ANTHROPIC_BASE_URL=http://127.0.0.1:8787` ([details](docs/claude-code.md)).
+- **Codex**: point its base URL at `http://127.0.0.1:8787/v1` ([details](docs/codex-desktop.md)).
+- Then open the local dashboard at `http://127.0.0.1:8787/`. To summarise
+  your own history: `node scripts/history-coverage.mjs ~/.inlay/history`.
+
+## Release history
+
+v0.3.0 added a local observation dashboard with permanent content-free
+history, a structured Codex trajectory observer, and Claude Code as a second
+routed agent. It also includes the lifecycle counters and SSE consistency
+correction prepared as v0.1.1, which was never published separately. v0.1.0
+(Oct 2026) was the measurement baseline. The v0.2.0 designation was withdrawn
+and its release removed.
 
 ## Supported interfaces
 
